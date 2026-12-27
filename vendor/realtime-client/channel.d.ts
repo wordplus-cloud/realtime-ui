@@ -21,6 +21,7 @@
  * so they are a contract: they are never renamed, and a newer connector
  * checks for any method it adds.
  */
+import type { ActivityMark } from './activity.js';
 export type Listener = (...args: any[]) => void;
 /** A move's new socket, before it takes over: what the product's `ready` emits on and listens to. */
 export interface PendingSocket {
@@ -72,6 +73,8 @@ export interface Link {
      * nothing. Optional: a link may have none.
      */
     farewell?(event: string | null, args: unknown[]): void;
+    /** On a shared socket, what this link's page says of its use (Channel.activity). Optional, as `farewell`. */
+    activity?(mark: ActivityMark): void;
     /** The current socket's id. */
     readonly id: string | undefined;
 }
@@ -129,6 +132,8 @@ export declare class Channel implements Sink {
     private closed;
     /** What its link sends when it leaves a shared socket (farewell). */
     private parting;
+    /** What the page last said of its use (activity). */
+    private mark;
     constructor(options: AttachOptions);
     get namespace(): string;
     get id(): string | undefined;
@@ -160,6 +165,11 @@ export declare class Channel implements Sink {
      * it is cleared.
      */
     farewell(event?: string, ...args: unknown[]): this;
+    /**
+     * On a shared socket (`share`), when this channel's page was last used, for the clock beside the socket, which
+     * tells the server `activity { idle }` once none of the tabs on it is (activity.ts, share.ts).
+     */
+    activity(mark: ActivityMark): this;
     /** Leaves the connection. The last namespace to leave closes it. */
     close(): this;
     disconnect(): this;

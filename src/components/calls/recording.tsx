@@ -165,10 +165,13 @@ function languageName( code: string ): string {
     }
 }
 
-/** The start's confirm: the admin's settings, each as a row. */
-function facts( settings: RecordingSummary | undefined, audio: boolean ): Array<[ string, string ]> {
+/**
+ * The start's confirm: the admin's settings, each as a row. `choose` puts a switch in the transcript's row, for whoever
+ * starts it to turn it off for this recording: it says what `made` says.
+ */
+function facts( settings: RecordingSummary | undefined, audio: boolean, made: boolean, choose?: ( on: boolean ) => void ): Array<[ string, ReactNode ]> {
     if ( ! settings ) return [];
-    const rows: Array<[ string, string ]> = [];
+    const rows: Array<[ string, ReactNode ]> = [];
 
     // An audio call is a video of its call screen too, in a layout of its own: the site sends none before it had one.
     if ( settings.size && ( ! audio || settings.audioLayout ) ) {
@@ -181,11 +184,18 @@ function facts( settings: RecordingSummary | undefined, audio: boolean ): Array<
     }
 
     if ( settings.transcript !== undefined ) {
-        rows.push( [ _x( 'Transcript', 'Call recording', 'bp-better-messages' ), ! settings.transcript
+        const label = _x( 'Transcript', 'Call recording', 'bp-better-messages' );
+        const value = ! settings.transcript || ! made
             ? _x( 'Off', 'Call recording: the transcript', 'bp-better-messages' )
             : ! settings.language || settings.language === 'auto'
                 ? _x( 'Automatic', 'Call recording: the language of a transcript', 'bp-better-messages' )
-                : languageName( settings.language ) ] );
+                : languageName( settings.language );
+        rows.push( [ label, settings.transcript && choose
+            ? <span { ...pressable( () => choose( ! made ) ) } className="wplus-call-dialog-choice" role="switch" aria-checked={ made } aria-label={ label } data-on={ made ? 1 : undefined }>
+                <span>{ value }</span>
+                <span className="wplus-call-moderation-switch" aria-hidden="true" />
+            </span>
+            : value ] );
     }
 
     if ( settings.watch ) {
@@ -336,7 +346,7 @@ export function RecordingNotice() {
  * A question over the call, in its own dark card (Host Controls' look): centred over the dimmed stage, and a sheet on the
  * dock on a phone. Escape is Cancel where there is one, and a question everyone else must answer has none.
  */
-export function CallDialog( { title, children, no, yes, danger, onNo, onYes, escape, icon = 'record', disabled }: {
+export function CallDialog( { title, children, no, yes, danger, onNo, onYes, escape, icon = 'record', disabled, third, quiet }: {
     title: string,
     children: ReactNode,
     no: string,
@@ -349,13 +359,18 @@ export function CallDialog( { title, children, no, yes, danger, onNo, onYes, esc
     icon?: IconName,
     // Its yes can't be pressed yet, as while a ban has no length.
     disabled?: boolean,
+    // A third button before the two: a way out of a question neither of them is (capture-ask.tsx).
+    third?: { label: string, press: () => void },
+    // Opens with the card focused and none of its buttons, so a key already held (Space, to talk) answers nothing.
+    quiet?: boolean,
 } ) {
     const named = useId();
     const said = useId();
     const primary = useRef<HTMLSpanElement>( null );
+    const card = useRef<HTMLDivElement>( null );
 
     useEffect( () => {
-        primary.current?.focus( { preventScroll: true } );
+        ( quiet ? card : primary ).current?.focus( { preventScroll: true } );
         if ( ! escape ) return undefined;
         const onKey = ( event: KeyboardEvent ) => {
             if ( event.key !== 'Escape' ) return;
@@ -367,18 +382,56 @@ export function CallDialog( { title, children, no, yes, danger, onNo, onYes, esc
     }, [ escape ] );
 
     return <div className="wplus-call-dialog-scrim">
-        <div className="wplus-call-dialog" role="alertdialog" aria-modal="true" aria-labelledby={ named } aria-describedby={ said }>
+        <div ref={ card } tabIndex={ quiet ? -1 : undefined } className="wplus-call-dialog" role="alertdialog" aria-modal="true" aria-labelledby={ named } aria-describedby={ said }>
             <div className="wplus-call-dialog-head">
                 <span className="wplus-call-dialog-badge" aria-hidden="true"><Icon name={ icon } size={ 16 } /></span>
                 <span className="wplus-call-dialog-title" id={ named }>{ title }</span>
             </div>
             <div className="wplus-call-dialog-body" id={ said }>{ children }</div>
             <div className="wplus-call-dialog-actions">
+                { third && <span { ...pressable( third.press ) } className="wplus-call-dialog-button wplus-call-dialog-no wplus-call-dialog-third">{ third.label }</span> }
                 <span { ...pressable( onNo ) } className="wplus-call-dialog-button wplus-call-dialog-no">{ no }</span>
                 <span { ...pressable( () => { if ( ! disabled ) onYes(); } ) } ref={ primary } className="wplus-call-dialog-button wplus-call-dialog-yes" data-danger={ danger ? 1 : undefined } aria-disabled={ disabled ? true : undefined }>{ yes }</span>
             </div>
         </div>
     </div>;
+}
+
+/**
+ * Start's confirm: how everyone else is told, and the settings it is made with. What is chosen in it is for this
+ * recording alone, so each time it opens it begins as the site has it.
+ */
+function StartDialog( { recording, audio, close }: { recording: CallRecording, audio: boolean, close: () => void } ) {
+    const [ transcript, setTranscript ] = useState( true );
+    const told = recording.tell === 'moderators'
+        ? _x( 'Nobody else in the call is told: only moderators see REC, and nothing about it is posted in the conversation.', 'Call recording', 'bp-better-messages' )
+        : recording.tell === 'ask'
+            ? _x( 'Everyone in the call is asked to stay or leave, and so is anyone who joins later.', 'Call recording', 'bp-better-messages' )
+            : recording.tell === 'muted'
+                ? _x( 'Everyone else in the call keeps the microphone and camera off until they agree to be recorded, and so does anyone who joins later.', 'Call recording', 'bp-better-messages' )
+                : recording.tell === 'indicator'
+                    ? _x( 'Everyone in the call sees REC beside the call controls while it records, with no notice.', 'Call recording', 'bp-better-messages' )
+                    : _x( 'Everyone in the call sees a notice that it is recorded, and so does anyone who joins later.', 'Call recording', 'bp-better-messages' );
+    const choosing = !! recording.transcriptChoice && !! recording.settings?.transcript;
+    const rows = facts( recording.settings, audio, transcript, choosing ? setTranscript : undefined );
+
+    return <CallDialog
+        title={ _x( 'Start recording?', 'Call recording', 'bp-better-messages' ) }
+        no={ _x( 'Cancel', 'Call recording', 'bp-better-messages' ) }
+        yes={ _x( 'Start Recording', 'Call recording', 'bp-better-messages' ) }
+        onNo={ close }
+        onYes={ () => {
+            close();
+            recording.start( choosing ? { transcript } : undefined ).catch( ( e ) => host().showError( e ) );
+        } }
+        escape
+    >
+        <p className="wplus-call-dialog-lead">{ told }</p>
+        { rows.length > 0 && <dl className="wplus-call-dialog-facts">
+            { rows.map( ( [ label, value ] ) => <React.Fragment key={ label }><dt>{ label }</dt><dd>{ value }</dd></React.Fragment> ) }
+        </dl> }
+        <p className="wplus-call-dialog-note">{ _x( 'It stops when the call ends, or when you press REC beside the call controls.', 'Call recording', 'bp-better-messages' ) }</p>
+    </CallDialog>;
 }
 
 /** The confirms of Start and Stop, for a moderator, and the question to everyone else as it records. */
@@ -411,36 +464,7 @@ export function RecordingDialog( { audio }: { audio: boolean } ) {
         </CallDialog>;
     }
 
-    if ( layer.confirming === 'start' ) {
-        const told = recording.tell === 'moderators'
-            ? _x( 'Nobody else in the call is told: only moderators see REC, and nothing about it is posted in the conversation.', 'Call recording', 'bp-better-messages' )
-            : recording.tell === 'ask'
-                ? _x( 'Everyone in the call is asked to stay or leave, and so is anyone who joins later.', 'Call recording', 'bp-better-messages' )
-                : recording.tell === 'muted'
-                    ? _x( 'Everyone else in the call keeps the microphone and camera off until they agree to be recorded, and so does anyone who joins later.', 'Call recording', 'bp-better-messages' )
-                    : recording.tell === 'indicator'
-                        ? _x( 'Everyone in the call sees REC beside the call controls while it records, with no notice.', 'Call recording', 'bp-better-messages' )
-                        : _x( 'Everyone in the call sees a notice that it is recorded, and so does anyone who joins later.', 'Call recording', 'bp-better-messages' );
-        const rows = facts( recording.settings, audio );
-
-        return <CallDialog
-            title={ _x( 'Start recording?', 'Call recording', 'bp-better-messages' ) }
-            no={ _x( 'Cancel', 'Call recording', 'bp-better-messages' ) }
-            yes={ _x( 'Start Recording', 'Call recording', 'bp-better-messages' ) }
-            onNo={ () => layer.confirm( null ) }
-            onYes={ () => {
-                layer.confirm( null );
-                recording.start().catch( ( e ) => host().showError( e ) );
-            } }
-            escape
-        >
-            <p className="wplus-call-dialog-lead">{ told }</p>
-            { rows.length > 0 && <dl className="wplus-call-dialog-facts">
-                { rows.map( ( [ label, value ] ) => <React.Fragment key={ label }><dt>{ label }</dt><dd>{ value }</dd></React.Fragment> ) }
-            </dl> }
-            <p className="wplus-call-dialog-note">{ _x( 'It stops when the call ends, or when you press REC beside the call controls.', 'Call recording', 'bp-better-messages' ) }</p>
-        </CallDialog>;
-    }
+    if ( layer.confirming === 'start' ) return <StartDialog recording={ recording } audio={ audio } close={ () => layer.confirm( null ) } />;
 
     if ( layer.confirming === 'stop' ) {
         const watch = recording.settings?.watch;

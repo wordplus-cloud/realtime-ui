@@ -9,7 +9,8 @@
 //     <live-stream name="show:42" view="studio-page" url="/shows/42" back-url="/studio"></live-stream>
 //                                                                       the studio as a page of its own, filling the
 //                                                                       element's height: the picture, Go live, and the
-//                                                                       chat, the guests and the stream beside it
+//                                                                       chat, who is watching, the guests and the stream
+//                                                                       beside it
 //
 // The elements of one stream share one join, one chat and the player's state, however many there are. The script
 // (dist/realtime-ui-streams.min.js, window.wordplusRealtimeStreams) is apart from the call screen's realtime-ui.min.js,

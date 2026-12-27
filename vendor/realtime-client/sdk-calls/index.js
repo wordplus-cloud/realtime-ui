@@ -8,12 +8,6 @@ export { Stream } from './stream.js';
 export { loadRoomClient, loadLiveKit } from './media.js';
 export { supportsP2P } from '../calls/index.js';
 let shared = null;
-/**
- * The page's rooms and calls, made once from the server package's settings (`window.wordplusRealtimeConfig`) on the
- * page script's rooms (its `page()`, which a plugin's own code shares; `rooms()` from a copy before it): what the call
- * screen and every plugin's code share, so the page holds one line and a call rings once. Null on a page without the
- * settings (a site without credentials).
- */
 export function page(config) {
     if (shared)
         return shared;

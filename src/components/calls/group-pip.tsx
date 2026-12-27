@@ -220,7 +220,8 @@ export function useGroupPip( call: CallContextInterface, layout: CallLayout | nu
     };
     const micUsable = useDeviceUsable( 'microphone' );
     const cameraUsable = useDeviceUsable( 'camera' );
-    const buttons = pipButtons( call, micUsable, cameraUsable, video );
+    // No Camera in the window of a call whose app refuses the camera (allowed-media.ts).
+    const buttons = pipButtons( call, micUsable, cameraUsable, video && call.cameraAllowed !== false );
     useSessionAction( 'togglemicrophone', on && buttons.mic !== null, press( 'mic', ( now ) => now.myMicrophoneTrack ? now.disableMic() : now.enableMic() ) );
     useSessionAction( 'togglecamera', on && buttons.camera !== null, press( 'camera', ( now ) => now.myCameraTrack ? now.disableCamera() : now.enableCamera() ) );
     useSessionAction( 'hangup', on, press( 'leave', ( now ) => now.endCall() ) );

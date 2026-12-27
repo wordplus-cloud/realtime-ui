@@ -1,5 +1,5 @@
 /**
- * The visitor every WordPlus plugin on the site shares (the WordPlus SDK's visitors): the token the site
+ * The visitor every WordPlus plugin on the site shares, so all of them know the same person: the token the site
  * gave this browser, sent as X-WordPlus-Visitor with the requests to the site's own routes (rooms, keys, calls), so
  * they know a visitor who isn't signed in. From the SDK's page script (`window.wordplusVisitor`) when it is on the
  * page, which holds it for the page where storage is blocked, else from localStorage, where that script keeps it.

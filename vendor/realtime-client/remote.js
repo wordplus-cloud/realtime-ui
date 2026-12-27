@@ -1,53 +1,10 @@
-/**
- * The connector's port protocol (version 2 of the connection): how a page, or
- * a product's own SharedWorker, uses the connections the connector's
- * SharedWorker holds. `serve` is the worker's side of one port,
- * `RemoteConnector` the other side.
- *
- * The two sides may be different copies of this package (the newest copy on
- * a page picks the worker, and every product bundles its own page side), so
- * the messages only grow: a side ignores an `op` it doesn't know, and a field
- * added later has a default. Every message is plain data, so a reply or a
- * server's question that comes with a callback travels as a number.
- *
- * - The handshake is asked for at the attach, `connect()` and `update()`. A
- *   reconnect the worker makes on its own reuses the last one.
- * - A move's `ready` runs on the client's side: the worker sends `prepare`,
- *   forwards what the move's new socket hears tagged with the move, takes the
- *   client's emits on it, and waits for `ready`. The switch is the worker's,
- *   so a channel hears the current socket alone, as in the page.
- * - A client that goes is noticed by its Web Lock, which it holds while it
- *   lives and names to the worker (`lock`) once it holds it. The worker asks
- *   for it: granted, the client is gone, and its namespaces leave. A page
- *   that hides takes its namespaces off (`suspend`).
- * - A namespace's farewell (`farewell`) stays in the worker with
- *   its link, so it is sent on a shared socket however the client leaves it.
- */
 import { Listeners, timedReply } from './channel.js';
 import { VERSION } from './connector.js';
-/** The port protocol's own version, for a side that one day needs to know the other's. */
 export const PORT_PROTOCOL = 1;
-/** How long a client waits for the worker's hello before it runs the connections itself. */
 export const HELLO_TIMEOUT_MS = 5000;
-/**
- * How often a client asks the worker's hello again once it answered. A worker can end while a client
- * still holds a port to it: a product's own SharedWorker isn't among the connector worker's owners, so
- * the tab that started the connector's worker may close first. The port then takes every message and
- * answers none, and a hello still unanswered a round later hands every namespace to `fallback`.
- */
 export const PING_INTERVAL_MS = 20000;
-/**
- * How long `check` waits for the worker's hello. A worker in the same browser answers within milliseconds, so this
- * leaves room for a busy one and still moves the namespaces well inside the realtime server's grace for a user
- * whose socket went (10 s), where nobody is told they left.
- */
 export const CHECK_TIMEOUT_MS = 1500;
-/** A callback in an event's arguments: the server asks, and the product's answer goes back by number. */
 const ASK = '__wordplusAsk';
-/**
- * The worker's side of one port: a client's attaches, on the worker's
- * connector. Returns the function that ends it, as `bye` does.
- */
 export function serve(port, connector, locks = null) {
     const links = new Map();
     const moves = new Map();
@@ -65,7 +22,6 @@ export function serve(port, connector, locks = null) {
             bye();
         }
     };
-    // A callback the server sent (it asks the product something) goes as a number.
     const encode = (args) => args.map((arg) => {
         if (typeof arg !== 'function')
             return arg;
@@ -122,8 +78,6 @@ export function serve(port, connector, locks = null) {
             case 'hello':
                 post({ op: 'hello', v: PORT_PROTOCOL, version: connector.version });
                 break;
-            // The client's Web Lock, which it holds while it lives: granted here once its hold ends, when the
-            // client is gone.
             case 'lock':
                 if (typeof m.name === 'string' && locks)
                     void locks.request(m.name, () => bye()).catch(() => { });
@@ -150,10 +104,12 @@ export function serve(port, connector, locks = null) {
                 ask?.(...(Array.isArray(m.args) ? m.args : []));
                 break;
             }
-            // What the client's link sends on a shared socket when it leaves and others stay (Channel.farewell),
-            // whether it detaches or is gone.
             case 'farewell':
                 entry?.link.farewell?.(typeof m.event === 'string' && m.event ? m.event : null, Array.isArray(m.args) ? m.args : []);
+                break;
+            case 'activity':
+                if (m.mark && typeof m.mark === 'object')
+                    entry?.link.activity?.(m.mark);
                 break;
             case 'connect':
             case 'update':
@@ -192,7 +148,6 @@ export function serve(port, connector, locks = null) {
     port.start?.();
     return bye;
 }
-/** Structured clone takes plain data: anything else, an error's `data` included, goes as JSON would. */
 function plain(value) {
     if (value === undefined)
         return undefined;
@@ -203,19 +158,11 @@ function plain(value) {
         return undefined;
     }
 }
-/**
- * The client's side of a port to the connector's SharedWorker: a page's, or
- * a product's own worker's, with a MessagePort its tab handed it. A worker
- * that doesn't answer within HELLO_TIMEOUT_MS, fails to load, or stops
- * answering the hello sent every PING_INTERVAL_MS, hands every namespace to
- * `fallback`.
- */
 export class RemoteConnector {
     constructor(port, options = {}) {
         this.port = port;
         this.options = options;
         this.version = VERSION;
-        /** The worker's copy, once it answered. */
         this.hostVersion = null;
         this.links = new Map();
         this.acks = new Map();
@@ -224,22 +171,16 @@ export class RemoteConnector {
         this.failed = null;
         this.helloTimer = null;
         this.pingTimer = null;
-        /** When the next round of the liveness check is due. */
         this.pingDue = 0;
-        /** A hello went and its answer hasn't come yet. */
         this.awaiting = false;
-        /** Rounds in a row that ran late and found the hello unanswered. */
         this.missed = 0;
         this.suspended = false;
-        /** The checks waiting for the worker's hello, each settled by the answer or by its own time running out. */
         this.checks = new Set();
         port.onmessage = (event) => this.handle(event.data);
         port.start?.();
         if (options.fallback)
             this.helloTimer = setTimeout(() => this.fail(), HELLO_TIMEOUT_MS);
         this.post({ op: 'hello', v: PORT_PROTOCOL, version: VERSION });
-        // Held while this side lives, and named to the worker only once held: named in the hello, the
-        // worker's ask for it could come first, be granted at once, and take this side for gone.
         const locks = options.locks;
         if (locks) {
             const lock = 'wordplus-realtime-client:' + Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -260,15 +201,6 @@ export class RemoteConnector {
         }
         return link;
     }
-    /**
-     * Asks the worker's hello now rather than at the next round of the liveness check, for a client with a reason to
-     * doubt the worker. A product's own SharedWorker has one when a tab hands it another port to the connector's
-     * worker: the worker its port leads to may have ended with the tab that started it, which the rounds find only
-     * 20 to 40 s later, everything sent and heard meanwhile lost. Answered within `within`, nothing changes.
-     * Unanswered, every namespace goes to `fallback` as after a missed round. Resolves whether the worker answered:
-     * false at once for a client that already runs its namespaces elsewhere, true for one with no fallback to go to
-     * or hidden in the back-forward cache, which keep their worker whatever it does.
-     */
     check(within = CHECK_TIMEOUT_MS) {
         if (this.failed)
             return Promise.resolve(false);
@@ -290,7 +222,6 @@ export class RemoteConnector {
             this.post({ op: 'hello', v: PORT_PROTOCOL, version: VERSION });
         });
     }
-    /** The worker failed to load, never answered or stopped answering: every namespace goes to the fallback. */
     fail() {
         for (const settle of [...this.checks])
             settle(false);
@@ -301,22 +232,22 @@ export class RemoteConnector {
         if (this.pingTimer)
             clearTimeout(this.pingTimer);
         this.pingTimer = null;
-        // A worker that is only slow lets this side's namespaces go when it reads this, rather than keep them on its socket.
         try {
             this.port.postMessage({ op: 'bye' });
         }
-        catch { /* a port that is gone */ }
+        catch { }
         this.failed = this.options.fallback();
         for (const link of this.links.values()) {
             link.sink.dropped('transport close');
             link.inner = this.failed.link(link.target, link.spec, link.sink);
             if (link.parting)
                 link.inner.farewell?.(link.parting.event, link.parting.args);
+            if (link.mark)
+                link.inner.activity?.(link.mark);
         }
         this.links.clear();
         this.port.onmessage = null;
     }
-    /** The page hides (pagehide): its namespaces leave the worker's connections until it shows again. */
     suspend() {
         if (this.suspended || this.failed)
             return;
@@ -326,7 +257,6 @@ export class RemoteConnector {
             link.sink.dropped('transport close');
         }
     }
-    /** Shown again from the back-forward cache: every namespace attaches again, and catches up as on a reconnect. */
     resume() {
         if (!this.suspended)
             return;
@@ -336,7 +266,6 @@ export class RemoteConnector {
         for (const link of this.links.values())
             link.attach();
     }
-    /** The liveness check, once the worker answered: a round every PING_INTERVAL_MS, each sending a hello. */
     schedulePing() {
         if (this.failed || !this.options.fallback)
             return;
@@ -353,9 +282,6 @@ export class RemoteConnector {
         }
         else {
             if (this.awaiting) {
-                // A round that runs well after it was due (a frozen page, a computer that slept) can run before the
-                // answer queued behind it, so it sends again and waits a round more. A second late round in a row
-                // can't: a hidden page whose timers are throttled runs every round late, but its messages on time.
                 const late = Date.now() - this.pingDue > PING_INTERVAL_MS / 2;
                 if (!late || this.missed > 0)
                     return this.fail();
@@ -431,7 +357,6 @@ export class RemoteConnector {
                 break;
         }
     }
-    /** A server's question: a function that sends the product's answer back. */
     decode(args) {
         if (!Array.isArray(args))
             return [];
@@ -450,13 +375,12 @@ class RemoteLink {
         this.target = target;
         this.spec = spec;
         this.sink = sink;
-        /** The page's own connector's link, once the worker failed. */
         this.inner = null;
         this.pendings = new Map();
         this.values = new Map();
         this.closed = false;
-        /** The product's farewell, which every attach takes with it. */
         this.parting = null;
+        this.mark = null;
     }
     get id() {
         return this.inner ? this.inner.id : this.sid;
@@ -469,6 +393,16 @@ class RemoteLink {
         });
         if (this.parting)
             this.conn.post({ op: 'farewell', id: this.num, event: this.parting.event, args: this.parting.args });
+        if (this.mark)
+            this.conn.post({ op: 'activity', id: this.num, mark: this.mark });
+    }
+    activity(mark) {
+        this.mark = mark;
+        if (this.inner)
+            return this.inner.activity?.(mark);
+        if (this.closed)
+            return;
+        this.conn.post({ op: 'activity', id: this.num, mark });
     }
     farewell(event, args) {
         this.parting = event ? { event, args } : null;
@@ -507,7 +441,6 @@ class RemoteLink {
             pending.end();
         this.pendings.clear();
     }
-    /** A move's new socket in the worker: the product's `ready` runs here, on a stand-in for it. */
     prepare(move) {
         const pending = new RemotePending(this.conn, this.num, move);
         this.pendings.set(move, pending);
@@ -528,7 +461,6 @@ class RemoteLink {
         this.sink.moved(value);
     }
 }
-/** A move's new socket in the worker, as the product's `ready` on this side sees it. */
 class RemotePending {
     constructor(conn, id, move) {
         this.conn = conn;

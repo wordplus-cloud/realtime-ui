@@ -18,10 +18,14 @@ import { _n, _x, sprintf } from "./i18n.ts";
 // share.
 //
 // A single-choice poll votes on a tap, a tap on another option moves the vote there and a tap on the user's own pick
-// takes it back. A multiple-answer poll ticks options and sends them with Vote, or Update vote once the user voted. A
-// quiz takes one answer for good, then shows the right one, and why. The shares show once the user voted, or the poll
-// ended, or to its creator, except while a poll keeps its results hidden: then everyone sees how many voted, and the
-// shares when it ends. A poll that lets members add options takes theirs at its foot, each named with who added it.
+// takes it back. A multiple-answer poll ticks options and sends them with Vote, or Update vote once the user voted; one
+// that limits a member's picks takes no tick past its limit until one is taken off. A quiz takes one answer for good,
+// then shows the right one, and why. The shares show once the user voted, or the poll ended, or to its creator, except
+// while a poll keeps its results hidden: then everyone sees how many voted, and the shares when it ends. A poll that
+// lets members add options takes theirs at its foot, each named with who added it.
+//
+// A poll of many options folds, so it never fills the conversation: its first options show, then the user's own picks
+// and the leaders of an ended poll from further down, and Show all opens the rest in place.
 //
 // Styles: styles/polls/_polls.scss.
 
@@ -117,6 +121,10 @@ function withPicks( state: PollState, before: number[], after: number[], me: Pol
 }
 
 const sameList = ( a: number[], b: number[] ) => a.length === b.length && a.every( ( id, i ) => id === b[ i ] );
+
+/** A folded poll's options shown before Show all: a poll of more than FOLD_PAST options folds, never to hide only one or two. */
+export const FOLD_SHOWN = 8;
+export const FOLD_PAST = 10;
 
 // The user's picks on their way, laid on the state and the votes they saw when they first acted (`base`, `before`).
 // `settled` once the server answered them all.
@@ -220,6 +228,9 @@ export function PollCard( props: PollCardProps ) {
     const [ ticked, setTicked ] = useState<number[] | null>( null );
     // From a yes to End poll until the server's state says it ended, so the poll never shows open again between.
     const [ ending, setEnding ] = useState<"sending" | "answered" | null>( null );
+    // A poll of many options with all of them shown, after Show all.
+    const [ unfolded, setUnfolded ] = useState( false );
+    const card = useRef<HTMLDivElement | null>( null );
 
     const known = member?.votes ?? [];
     const mine = pending ? pending.picks : known;
@@ -332,9 +343,13 @@ export function PollCard( props: PollCardProps ) {
         }
     };
 
+    // A limit on the picks, reached: no option takes a tick until one is taken off.
+    const full = state.multiple && !! state.maxPicks && ticks.length >= state.maxPicks;
+
     const pick = ( id: number ) => {
         if ( ! picking ) return;
         if ( ! state.multiple ) return void ( mine.includes( id ) && ! state.quiz ? retract() : vote( [ id ] ) );
+        if ( full && ! ticks.includes( id ) ) return;
         const list = ticks.includes( id ) ? ticks.filter( ( t ) => t !== id ) : [ ...ticks, id ].sort( ( a, b ) => a - b );
         setTicked( sameList( list, mine ) ? null : list );
     };
@@ -347,18 +362,38 @@ export function PollCard( props: PollCardProps ) {
         ? _x( "No votes yet", "Poll", "wordplus-polls" )
         : sprintf( _n( "%d vote", "%d votes", state.voters, "wordplus-polls" ), state.voters );
 
+    // Folded, a poll of many options shows its first ones, then from further down, in the poll's order, what the user
+    // must not lose: their picks and ticks, and an ended poll's leaders and a quiz's right answer.
+    const foldable = state.options.length > FOLD_PAST;
+    const folded = foldable && ! unfolded;
+    const shown = folded
+        ? state.options.filter( ( o, i ) => i < FOLD_SHOWN || mine.includes( o.id ) || ticks.includes( o.id ) || leaders.includes( o.id )
+            || ( answer !== undefined && showShares && o.id === answer ) )
+        : state.options;
+    const fold = () => {
+        setUnfolded( false );
+        card.current?.scrollIntoView?.( { block: "nearest" } );
+    };
+    // An option a member adds goes at the end: the poll opens whole, so they see it there.
+    const addOption = async ( text: string ) => {
+        await props.onAddOption!( text );
+        setUnfolded( true );
+    };
+
     return (
-        <div className="wplus-poll" data-is-me={ isMine ? 1 : 0 } data-closed={ open ? undefined : 1 } data-shares={ showShares ? 1 : undefined }
-             data-sending={ sending ? 1 : undefined } data-hidden={ hidden ? 1 : undefined }>
+        <div ref={ card } className="wplus-poll" data-is-me={ isMine ? 1 : 0 } data-closed={ open ? undefined : 1 } data-shares={ showShares ? 1 : undefined }
+             data-sending={ sending ? 1 : undefined } data-hidden={ hidden ? 1 : undefined } data-folded={ folded ? 1 : undefined }>
             <div className="wplus-poll__question">{ state.question }</div>
             <div className="wplus-poll__meta">
                 <span>{ pollKind( state ) }</span>
-                { state.multiple && picking && <span>{ _x( "Choose one or more", "Poll with multiple answers", "wordplus-polls" ) }</span> }
+                { state.multiple && picking && <span>{ state.maxPicks
+                    ? sprintf( _n( "Choose up to %d option", "Choose up to %d options", state.maxPicks, "wordplus-polls" ), state.maxPicks )
+                    : _x( "Choose one or more", "Poll with multiple answers", "wordplus-polls" ) }</span> }
                 { deadline && <span className="wplus-poll__deadline">{ deadline }</span> }
             </div>
 
             <div className="wplus-poll__options" role={ picking ? ( state.multiple ? "group" : "radiogroup" ) : "list" } aria-label={ state.question }>
-                { state.options.map( ( option ) => {
+                { shown.map( ( option, place ) => {
                     const picked = mine.includes( option.id );
                     const isTicked = state.multiple ? ticks.includes( option.id ) : picked;
                     const share = shares[ option.id ] ?? 0;
@@ -401,14 +436,30 @@ export function PollCard( props: PollCardProps ) {
                         "data-result"  : result,
                         "data-leading" : leading ? 1 : undefined,
                     };
+                    const shut = picking && full && ! isTicked;
 
-                    return picking
+                    const row = picking
                         ? <Btn key={ option.id } as="div" className="wplus-poll__option" role={ state.multiple ? "checkbox" : "radio" }
-                               aria-checked={ isTicked } aria-label={ label } onClick={ () => pick( option.id ) } { ...data }>{ body }</Btn>
+                               aria-checked={ isTicked } disabled={ shut } data-full={ shut ? 1 : undefined }
+                               aria-label={ label } onClick={ () => pick( option.id ) } { ...data }>{ body }</Btn>
                         : <div key={ option.id } className="wplus-poll__option" role="listitem" aria-label={ label } { ...data }>{ body }</div>;
+
+                    // Folded, the options from further down come after a gap, so they never read as the next ones.
+                    return folded && place === FOLD_SHOWN
+                        ? <React.Fragment key={ option.id }><span className="wplus-poll__gap" aria-hidden="true" />{ row }</React.Fragment>
+                        : row;
                 } ) }
-                { canAdd && <AddOption state={ state } onAdd={ props.onAddOption! } /> }
+                { canAdd && <AddOption state={ state } onAdd={ addOption } /> }
             </div>
+
+            { foldable && ( ! folded || shown.length < state.options.length ) && (
+                <Btn className="wplus-poll__fold" aria-expanded={ ! folded } onClick={ folded ? () => setUnfolded( true ) : fold }>
+                    { folded
+                        ? sprintf( _n( "Show all %d option", "Show all %d options", state.options.length, "wordplus-polls" ), state.options.length )
+                        : _x( "Show fewer", "Poll with many options, folding them again", "wordplus-polls" ) }
+                    <Icon name="chevronD" size={ 14 } strokeWidth={ 2.2 } />
+                </Btn>
+            ) }
 
             { hidden && (
                 <div className="wplus-poll__note">{ _x( "Results show when the poll ends.", "Poll with hidden results", "wordplus-polls" ) }</div>

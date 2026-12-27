@@ -66,10 +66,15 @@ const inRecording = ( file ) => file.startsWith( RECORDING + '/' ) || file === j
 // (components/polls/i18n.ts).
 const POLLS = join( root, 'src', 'components', 'polls' );
 const inPolls = ( file ) => file.startsWith( POLLS + '/' );
-const shared = [ ...new Set( [ ...strings( ( file ) => ! inStreams( file ) && ! inRecording( file ) && ! inPolls( file ) ), ...inApps ] ) ].sort();
+// The words of the builder's forms go apart too, into src/languages/forms/{locale}.json, which only the forms' script
+// loads (components/forms/i18n.ts), though they are written in the shared domain: the elements' script stays its size.
+const FORM_VIEWS = join( root, 'src', 'components', 'forms' );
+const inForms = ( file ) => file.startsWith( FORM_VIEWS + '/' );
+const shared = [ ...new Set( [ ...strings( ( file ) => ! inStreams( file ) && ! inRecording( file ) && ! inPolls( file ) && ! inForms( file ) ), ...inApps ] ) ].sort();
 const ofStreams = strings( inStreams ).filter( ( key ) => ! shared.includes( key ) );
 const ofRecording = strings( inRecording ).filter( ( key ) => ! shared.includes( key ) );
 const ofPolls = strings( inPolls ).filter( ( key ) => ! shared.includes( key ) );
+const ofForms = strings( inForms ).filter( ( key ) => ! shared.includes( key ) );
 const check = process.argv.includes( '--check' );
 let missing = 0;
 let stale = 0;
@@ -84,12 +89,14 @@ const FILES = [
     { wanted: ofStreams, path: ( locale ) => join( root, 'src', 'languages', 'streams', locale + '.json' ) },
     { wanted: ofRecording, path: ( locale ) => join( root, 'src', 'languages', 'recording', locale + '.json' ) },
     { wanted: ofPolls, path: ( locale ) => join( root, 'src', 'languages', 'polls', locale + '.json' ) },
+    { wanted: ofForms, path: ( locale ) => join( root, 'src', 'languages', 'forms', locale + '.json' ) },
 ];
 const read = ( file ) => existsSync( file ) ? JSON.parse( readFileSync( file, 'utf8' ) ) : {};
 
 mkdirSync( join( root, 'src', 'languages', 'streams' ), { recursive: true } );
 mkdirSync( join( root, 'src', 'languages', 'recording' ), { recursive: true } );
 mkdirSync( join( root, 'src', 'languages', 'polls' ), { recursive: true } );
+mkdirSync( join( root, 'src', 'languages', 'forms' ), { recursive: true } );
 
 for ( const [ locale, cacheName ] of Object.entries( LOCALES ) ) {
     // What either file has, so a string moving from one to the other keeps its translation.

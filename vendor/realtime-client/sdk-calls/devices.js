@@ -1,11 +1,5 @@
-/**
- * What a page sends in a call from the browser's own devices: `setCamera( true )` opens the camera at the size calls send
- * (room-publish.ts), hands its track to the call and stops it when turned off, so a page needs no getUserMedia of its own.
- * A track the page opened itself goes through `setTrack()` and stays the page's.
- */
 import { cameraCapture, micCapture } from '../calls/room-publish.js';
 import { RealtimeError } from '../errors.js';
-/** The cameras, microphones and speakers this browser has. */
 export async function listDevices() {
     const none = { cameras: [], microphones: [], speakers: [] };
     const devices = globalThis.navigator?.mediaDevices;
@@ -21,7 +15,6 @@ export async function listDevices() {
     const pick = (kind) => all.filter((device) => device.kind === kind && device.deviceId !== '').map((device) => ({ id: device.deviceId, label: device.label }));
     return { cameras: pick('videoinput'), microphones: pick('audioinput'), speakers: pick('audiooutput') };
 }
-/** What the browser's refusal to open a device means, as a code. */
 function refusalOf(error) {
     const name = error?.name ?? '';
     if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(name))
@@ -30,7 +23,6 @@ function refusalOf(error) {
         return new RealtimeError('device_missing');
     return new RealtimeError('device_busy');
 }
-/** The devices a call has open for its page. One at a time for each source, in the order asked, so on then off ends off. */
 export class LocalDevices {
     constructor(send, settings) {
         this.send = send;
@@ -46,7 +38,6 @@ export class LocalDevices {
     setMicrophone(on, options = {}) {
         return this.inTurn(() => (on ? this.turnOn('microphone', options.deviceId) : this.turnOff('microphone')));
     }
-    /** Shares a screen, or stops: whether one is shared now. A person who picks nothing in the browser's dialog is no error. */
     setScreenShare(on) {
         return this.inTurn(async () => {
             if (!on) {
@@ -75,7 +66,6 @@ export class LocalDevices {
             }
             const video = stream.getVideoTracks()[0];
             const audio = stream.getAudioTracks()[0] ?? null;
-            // The browser's own Stop Sharing ends it too.
             video.addEventListener('ended', () => void this.setScreenShare(false));
             this.open.set('screen_share', { track: video });
             await this.send('screen_share', video);
@@ -86,7 +76,6 @@ export class LocalDevices {
             return true;
         });
     }
-    /** A track came through `setTrack()`: a device this opened for that source is no longer sent, so it closes. */
     replaced(source, track) {
         const held = this.open.get(source);
         if (!held || held.track === track)
@@ -94,18 +83,15 @@ export class LocalDevices {
         this.open.delete(source);
         held.track.stop();
     }
-    /** Sent on through someone else from here on: a call that became a group call goes on with the same devices. */
     handTo(send, settings) {
         this.send = send;
         this.settings = settings;
     }
-    /** Closes what is open, the call going on: a listener sends nothing, so their camera's light goes off too. */
     release() {
         for (const held of this.open.values())
             held.track.stop();
         this.open.clear();
     }
-    /** The call is over: what is open closes, and what is still opening closes as it opens. */
     stop() {
         this.over = true;
         this.release();
@@ -139,7 +125,6 @@ export class LocalDevices {
             track.stop();
             return;
         }
-        // The new device goes out first, so the others see no gap; then the one before it closes.
         const before = this.open.get(source);
         this.open.set(source, { track, device });
         await this.send(source, track);
@@ -151,7 +136,6 @@ export class LocalDevices {
         held?.track.stop();
         await this.send(source, null);
     }
-    /** The camera at the size calls send, facing the user unless a device is named: asked for no size, Chrome opens 640x480. */
     cameraAsked(device) {
         const { width, height, frameRate } = cameraCapture(this.settings());
         return { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: frameRate }, ...(device ? { deviceId: { exact: device } } : { facingMode: 'user' }) };

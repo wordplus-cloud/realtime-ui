@@ -2,6 +2,10 @@
 // background, and a call goes on there (someone looks at another tab), so its camera would drop to a frame a second.
 // A worker's timers keep their pace. Where the page may start no worker of its own (a content security policy without
 // blob:), the page's timers do, at the pace the browser allows.
+//
+// The camera's effects draw on it, and so does a recording on the user's own computer (components/capture), a call's
+// as well as a live stream's: it lives here, outside src/effects, so the elements' script can take it without the
+// effects' engine.
 
 const SOURCE = "let t=0;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}";
 

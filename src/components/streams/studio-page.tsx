@@ -1,17 +1,19 @@
 import {useId, useState, type ReactNode, type RefObject} from "react";
 import {__, _x, sprintf} from "./i18n.ts";
-import {Chat} from "./chat.tsx";
+import {Chat, People} from "./chat.tsx";
 import {chatReached} from "./context.tsx";
 import {count, dateTime, relative, timeOfDay} from "./format.ts";
 import {Icon} from "./icons.tsx";
 import {useNow} from "./player.tsx";
 import {Stage} from "./stage.tsx";
-import {CopyField, EncoderLost, Guests, StudioBar, StudioBody, StudioStatus, useStudio} from "./studio.tsx";
+import {CopyField} from "./encoder-steps.tsx";
+import {EncoderLost, Guests, StudioBar, StudioBody, StudioStatus, useStudio} from "./studio.tsx";
 import {TestStatus, testRunning} from "./test-stream.tsx";
 
 // The studio as a page of its own, where a host goes live with room for everything at once (the WordPress
-// plugin's Easy Stream → Studio): the picture large with the controls under it, and beside it the chat, the
-// guests and the stream's details in tabs. Its parts are the studio card's (studio.tsx), laid out for a window.
+// plugin's Easy Stream → Studio): the picture large with the controls under it, and beside it the chat, who is
+// watching, the guests and the stream's details in tabs. Its parts are the studio card's (studio.tsx), laid out for a
+// window.
 
 export interface StudioPageOptions {
     // Back to the studio's list of streams.
@@ -25,7 +27,7 @@ export interface StudioPageOptions {
     nonce? : string;
 }
 
-type Tab = 'chat' | 'guests' | 'stream';
+type Tab = 'chat' | 'viewers' | 'guests' | 'stream';
 
 // The stream's page made for it, its address answered.
 async function makePage( url : string, nonce? : string ) : Promise<string> {
@@ -87,8 +89,8 @@ function StreamTab( props : { options : StudioPageOptions, page : string, onPage
             ) : null }
 
             <section>
-                <h2 className="wplus-live-stream-studio-page__heading">{ __( 'Streaming from OBS', 'wordplus-live-stream' ) }</h2>
-                <p className="wplus-live-stream-studio-page__note">{ __( 'Choose "Stream from OBS" under the picture for the server and key to enter in OBS.', 'wordplus-live-stream' ) }</p>
+                <h2 className="wplus-live-stream-studio-page__heading">{ __( 'Streaming from OBS or another app', 'wordplus-live-stream' ) }</h2>
+                <p className="wplus-live-stream-studio-page__note">{ __( 'Choose "Stream from OBS or another app" under the picture for the server and key to enter there.', 'wordplus-live-stream' ) }</p>
             </section>
 
             { options.settings && (
@@ -111,12 +113,17 @@ export function StudioPage( props : { options : StudioPageOptions, chat : boolea
     // Hands count only while live, as the Guests tab lists them: an ended stream's last hands are no one's to invite.
     const asking = live ? state.hands.length : 0;
     const stream = state.stream;
-    // No chat tab while the page has no chat to reach (a host setting up before the site is connected).
+    // No chat tab while the page has no chat to reach (a host setting up before the site is connected). Who is watching
+    // is the cloud's to tell, through the stream's socket, whether the stream shows a chat or not, or its chat is a Better
+    // Messages room: not a test stream
+    // on a site not connected yet, which runs in this browser alone.
+    const reached = chatReached( state ) && state.status !== 'unconnected';
     const chat = props.chat && chatReached( state );
-    const shown : Tab = tab === 'chat' && ! chat ? 'stream' : tab;
+    const shown : Tab = ( tab === 'chat' && ! chat ) || ( tab === 'viewers' && ! reached ) ? 'stream' : tab;
 
-    const tabs : Array<{ key : Tab, label : string, badge? : number }> = [
+    const tabs : Array<{ key : Tab, label : string, badge? : number, quiet? : boolean }> = [
         ...( chat ? [ { key: 'chat' as Tab, label: __( 'Chat', 'wordplus-live-stream' ) } ] : [] ),
+        ...( reached ? [ { key: 'viewers' as Tab, label: _x( 'Viewers', 'the studio tab listing who watches', 'wordplus-live-stream' ), badge: live ? state.viewers : 0, quiet: true } ] : [] ),
         ...( props.guests ? [ { key: 'guests' as Tab, label: __( 'Guests', 'wordplus-live-stream' ), badge: asking } ] : [] ),
         { key: 'stream', label: _x( 'Stream', 'the tab with the stream\'s details', 'wordplus-live-stream' ) }
     ];
@@ -160,7 +167,7 @@ export function StudioPage( props : { options : StudioPageOptions, chat : boolea
                     <div className="wplus-live-stream-studio-page__controls">
                         { live && (
                             <div className="wplus-live-stream-studio-page__stats" role="group" aria-label={ __( 'Statistics', 'wordplus-live-stream' ) }>
-                                <StudioStatus stats={ sending } tally />
+                                <StudioStatus stats={ sending } tally onViewers={ reached ? () => setTab( 'viewers' ) : undefined } />
                             </div>
                         ) }
                         { ! live && test && (
@@ -189,12 +196,19 @@ export function StudioPage( props : { options : StudioPageOptions, chat : boolea
                                 onClick={ () => setTab( t.key ) }
                             >
                                 { t.label }
-                                { t.badge ? <span className="wplus-live-stream-studio-page__badge">{ count( t.badge ) }</span> : null }
+                                { t.badge ? <span className={ 'wplus-live-stream-studio-page__badge' + ( t.quiet ? ' wplus-live-stream-studio-page__badge--quiet' : '' ) }>{ count( t.badge ) }</span> : null }
                             </button>
                         ) ) }
                     </div>
                     <div className={ 'wplus-live-stream-studio-page__panel wplus-live-stream-studio-page__panel--' + shown } role="tabpanel" id={ id + 'panel' } aria-labelledby={ id + shown }>
                         { shown === 'chat' && <Chat /> }
+                        { shown === 'viewers' && (
+                            <People empty={ (
+                                <p className="wplus-live-stream-studio-page__note">
+                                    { live ? __( 'Nobody is watching yet.', 'wordplus-live-stream' ) : __( 'Once you are live, you see here who is watching.', 'wordplus-live-stream' ) }
+                                </p>
+                            ) } />
+                        ) }
                         { shown === 'guests' && (
                             <Guests empty={ (
                                 <p className="wplus-live-stream-studio-page__note">

@@ -410,7 +410,7 @@ function Conversation( { rt: given, room: named, events, reactions = DEFAULT_REA
                     canSend={ ( text.trim().length > 0 || files.ready().length > 0 ) && ! files.uploading && joined }
                     hasContent={ text.trim().length > 0 || files.staged.length > 0 }
                     sending={ files.uploading }
-                    attachCount={ files.staged.length }
+                    attachCount={ files.staged.filter( ( s ) => s.status !== "error" ).length }
                     onAttachClick={ files.can && joined ? () => pickerRef.current?.click() : undefined }
                     canRecordVoice={ false }
                     canRecordVideo={ false }

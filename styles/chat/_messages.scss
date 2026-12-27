@@ -215,6 +215,9 @@
             font-style: normal;
         }
     }
+
+    // The variant "line" is in styles/chat/_system-line.scss, a part of its
+    // own, so an app that never draws it (the visitor panel) never carries it.
 }
 
 // The time of a tombstone ends the last line of its label, as a text
@@ -802,6 +805,17 @@
 // WooCommerce product card already had to harden itself the same way.
 .wplus-msg-bubble a {
     color: inherit !important;
+}
+
+// Each paragraph of a message, and its time, in the direction of its own words,
+// as dir="auto" would set it: a message in English reads with its full stop at
+// its end in a right to left chat, and a Hebrew one the other way round, and
+// "5:21 AM" stays one piece in either. Not a text that holds the inline meta's
+// spacer (Better Messages' bubbles): its copy pinned to the line's end follows
+// the chat's direction, so the room the spacer keeps must stay on that side.
+.wplus-msg-bubble__text:not(:has(> [data-variant=spacer])),
+.wplus-msg-meta__time {
+    unicode-bidi: plaintext;
 }
 
 // A plain link in the text, one with no class of its own (every card and the
@@ -1552,6 +1566,12 @@
         align-items: center;
         gap: 6px;
         line-height: 1.3;
+    }
+
+    // What is under way beside the dots, such as a lookup of an assistant.
+    &__status {
+        font-size: 12.5px;
+        color: rgba(var(--wplus-color-text-tertiary), 1);
     }
 }
 

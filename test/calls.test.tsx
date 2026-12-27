@@ -313,6 +313,117 @@ describe( 'the group calls', () => {
         expect( wrap().classList.contains( 'wplus-call-wrap--window' ) ).toBe( false );
     } );
 
+    it( 'fill the window with the host\'s element where it holds the chat beside the call, Show Chat and Hide Chat kept', async () => {
+        // The browser's top layer, which the test's page hasn't: what is shown in it, and `:popover-open` answered from that.
+        const proto = HTMLElement.prototype as any;
+        const saved = { show: proto.showPopover, hide: proto.hidePopover, matches: Element.prototype.matches };
+        const open = new Set<Element>();
+        proto.showPopover = function( this: Element ) { open.add( this ); };
+        proto.hidePopover = function( this: Element ) { open.delete( this ); };
+        Element.prototype.matches = function( this: Element, selector: string ) {
+            return selector === ':popover-open' ? open.has( this ) : saved.matches.call( this, selector );
+        };
+        const made: HTMLElement[] = [];
+        const opened = ( position: string ) => {
+            const el = document.createElement( 'div' );
+            el.style.position = position;
+            document.body.appendChild( el );
+            made.push( el );
+            return el;
+        };
+        const settle = () => act( async () => { await new Promise( ( done ) => setTimeout( done, 0 ) ); } );
+
+        try {
+            // The host's card: the chat and the call beside it.
+            const host = opened( 'relative' );
+            const chat = document.createElement( 'textarea' );
+            const asked: string[] = [];
+            const toggled: unknown[] = [];
+            const call = fakeCall( {
+                participants: three(), fullScreenAvailable: true,
+                enableFullScreen: () => void asked.push( 'screen' ), disableFullScreen: () => void asked.push( 'leave screen' ),
+                chatShown: true, chatToggle: ( next ) => void toggled.push( typeof next === 'function' ? next( true ) : next ),
+                windowElement: () => host,
+            } );
+            const { container, rerender } = render( <CallScreen call={ { ...call, wrapper: createRef<HTMLDivElement>() as never } } layout="group-video" />, { container: host } );
+            host.appendChild( chat );
+            const wrap = () => container.querySelector( '.wplus-call-wrap' )!;
+
+            // Expand: the card over the page, the call in its place in it, and the chat's toggle still in the dock.
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-fs-enable' )! ); } );
+            expect( [ ...open ] ).toEqual( [ host ] );
+            expect( host.hasAttribute( 'data-wplus-call-window' ) ).toBe( true );
+            expect( [ wrap().classList.contains( 'wplus-call-wrap--window' ), wrap().classList.contains( 'wplus-call-wrap--hosted' ) ] ).toEqual( [ true, true ] );
+            expect( document.documentElement.classList.contains( 'wplus-call-windowed' ) ).toBe( true );
+            expect( container.querySelector( '.wplus-toggle-chat' )?.getAttribute( 'data-active' ) ).toBe( '1' );
+            fireEvent.click( container.querySelector( '.wplus-toggle-chat' )! );
+            expect( toggled ).toEqual( [ false ] );
+
+            // What the chat opens on the page's body, fixed to the window, over the card; what is not fixed stays.
+            const menu = opened( 'fixed' );
+            const inline = opened( 'static' );
+            await settle();
+            expect( [ ...open ] ).toEqual( [ host, menu ] );
+            expect( [ menu.getAttribute( 'popover' ), menu.hasAttribute( 'data-wplus-call-lifted' ), inline.hasAttribute( 'popover' ) ] ).toEqual( [ 'manual', true, false ] );
+
+            // Escape while typing in the chat is the chat's, and pressed in the menu lifted over the card (a lightbox has
+            // the focus while open), the menu's.
+            await act( async () => { fireEvent.keyDown( chat, { key: 'Escape' } ); } );
+            expect( host.hasAttribute( 'data-wplus-call-window' ) ).toBe( true );
+            const inMenu = document.createElement( 'button' );
+            menu.appendChild( inMenu );
+            await act( async () => { fireEvent.keyDown( inMenu, { key: 'Escape' } ); } );
+            expect( host.hasAttribute( 'data-wplus-call-window' ) ).toBe( true );
+
+            // The menu's script takes it off the page as it closes: back among the page's elements, and lifted again
+            // when the same element is put back (a picture viewer opened again).
+            menu.remove();
+            await settle();
+            expect( [ menu.hasAttribute( 'popover' ), menu.hasAttribute( 'data-wplus-call-lifted' ), open.has( menu ) ] ).toEqual( [ false, false, false ] );
+            document.body.appendChild( menu );
+            await settle();
+            expect( [ open.has( menu ), menu.hasAttribute( 'data-wplus-call-lifted' ) ] ).toEqual( [ true, true ] );
+            menu.remove();
+            await settle();
+
+            // Escape anywhere else collapses the call, the card back among the page's elements.
+            await act( async () => { fireEvent.keyDown( document, { key: 'Escape' } ); } );
+            expect( [ ...open ] ).toEqual( [] );
+            expect( [ host.hasAttribute( 'data-wplus-call-window' ), host.hasAttribute( 'popover' ), menu.hasAttribute( 'popover' ) ] ).toEqual( [ false, false, false ] );
+            expect( wrap().classList.contains( 'wplus-call-wrap--window' ) ).toBe( false );
+
+            // Full Screen from the window: the card stays over the page, which the host takes to the screen, and the
+            // chat's toggle there too.
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-fs-enable' )! ); } );
+            expect( [ ...open ] ).toEqual( [ host ] );
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-fs-screen' )! ); } );
+            expect( asked ).toEqual( [ 'screen' ] );
+            expect( open.has( host ) ).toBe( true );
+            rerender( <CallScreen call={ { ...call, fullScreenEnabled: true, wrapper: createRef<HTMLDivElement>() as never } } layout="group-video" /> );
+            expect( open.has( host ) ).toBe( true );
+            expect( container.querySelector( '.wplus-toggle-chat' ) ).not.toBeNull();
+            expect( host.hasAttribute( 'data-wplus-call-window' ) ).toBe( true );
+
+            // The call's end: nothing of it left on the card.
+            rerender( <CallScreen call={ { ...call, wrapper: createRef<HTMLDivElement>() as never } } layout={ null } /> );
+            expect( [ ...open, host.hasAttribute( 'data-wplus-call-window' ), host.hasAttribute( 'popover' ) ] ).toEqual( [ false, false ] );
+        } finally {
+            proto.showPopover = saved.show;
+            proto.hidePopover = saved.hide;
+            Element.prototype.matches = saved.matches;
+            made.forEach( ( el ) => el.remove() );
+        }
+    } );
+
+    it( 'fill the window with the call alone where the host\'s element is the call itself or none', async () => {
+        const call = fakeCall( { participants: three(), chatShown: true, chatToggle: () => {}, windowElement: () => null } );
+        const { container } = wrapped( call, 'group-video' );
+        await act( async () => { fireEvent.click( container.querySelector( '.wplus-fs-enable' )! ); } );
+        const wrap = container.querySelector( '.wplus-call-wrap' )!;
+        expect( [ wrap.classList.contains( 'wplus-call-wrap--window' ), wrap.classList.contains( 'wplus-call-wrap--hosted' ) ] ).toEqual( [ true, false ] );
+        expect( container.querySelector( '.wplus-toggle-chat' ) ).toBeNull();
+    } );
+
     it( 'name everyone on their tile, over their picture too', () => {
         const { container } = render( <CallContext.Provider value={ fakeCall() }>
             <GroupVideoGridItem unique_key="user_34" participant={ participant( 'user_34', { video: fakeTrack() } ) } width={ 50 } height={ 50 } x={ 0 } y={ 0 } />

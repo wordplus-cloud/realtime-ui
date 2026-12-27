@@ -823,14 +823,17 @@ async function applyNoise( track: ProcessorTrack, on: boolean ): Promise<boolean
  *
  * `soon`, for a microphone a call is waiting to send: AI Noise Removal is waited for NOISE_WAIT_MS at most, and goes
  * on the track by itself once it is ready. A camera's effect is always waited for, as its room must never be seen.
+ *
+ * `auto` false, for a track the app's default must not reach (a live stream's): AI Noise Removal only where the person
+ * chose it themselves.
  */
-export async function applyEffect( track: ProcessorTrack | null | undefined, kind: EffectKind, soon = false ): Promise<void> {
+export async function applyEffect( track: ProcessorTrack | null | undefined, kind: EffectKind, soon = false, auto = true ): Promise<void> {
     if ( ! track ) return;
     const chosen = effectsChoice();
     const offered = effectOffered( kind ) && ( kind !== 'camera' || ! cameraEffectsUnavailable() );
     const camera = kind === 'camera' ? followCamera( track ) : null;
     const look = offered && kind === 'camera' ? overDeviceBlur( cameraLook( chosen.camera, chosen.tune ), camera ) : null;
-    const noise = offered && kind === 'noise' && chosen.noise;
+    const noise = offered && kind === 'noise' && chosen.noise && ( auto || ! chosen.noiseAuto );
     const wanted = kind === 'camera' ? !! look : noise;
     const ours = ( track.getProcessor() as { name?: string } | undefined )?.name === ( kind === 'camera' ? CAMERA_PROCESSOR : NOISE_PROCESSOR );
     if ( ! wanted && ! ours ) {

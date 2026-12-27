@@ -15,19 +15,13 @@
     color-scheme: dark;
 }
 
-// A button's text and background, kept on hover, focus and press. Themes colour every button there (`button:hover {
-// background-color: #1175e9; color: #fff }`), which outranks a rule of one class, so a button coloured by its own
-// class alone took the theme's: white text on its own light hover, or on the theme's blue. Its colours are said
-// again for those states by `html body button.<class>`, which outranks the theme's and is still outranked by any
-// rule of two classes: the player's own hover and focus, and a button's colours where it is (over the stage, in a bar).
+// A button's text and background. Themes colour every button on hover, focus and press (`button:hover {
+// background-color: #1175e9; color: #fff }`), which a rule of one class lost to: white text on its own light hover, or
+// on the theme's blue. Every rule of the streams now outranks a theme's by two classes (`:root:not(…)` below), so
+// the button's own rule holds in those states too, and its own hover and focus still outrank it.
 @mixin button-colours( $color: null, $background: null ){
     color: $color;
     background: $background;
-
-    @at-root html body button#{ & }:where(:hover, :focus, :active) {
-        color: $color;
-        background: $background;
-    }
 }
 
 .wplus-live-stream-theme {
@@ -59,6 +53,37 @@
     .wplus-live-stream-theme--auto {
         @include dark;
     }
+}
+
+// Every rule below, to the end of the file, is inside this one, not indented, so each of them outranks a theme's
+// by two classes. A theme's reset styles bare elements (`[type="button"], button { display: inline-block; padding: …;
+// border-radius: 3px }`, `button:hover { background: … }`), each as strong as one class or two, and a theme's
+// stylesheet often loads after this one (a cache plugin combines them in any order), so a rule of the streams of one
+// class lost to it: an icon over its button's words, the theme's corners, colours and padding. Raised alike, the
+// streams' own rules keep their order among themselves. `:root` is any page's html, above every element of the
+// streams wherever it is drawn (a dialog or a menu on the page's body, the player full screen), and said twice it
+// counts as two classes, in the fewest bytes (the streams' elements carry this stylesheet in their script, on a
+// budget: scripts/build.mjs). The custom properties above stay at one class, so a site still sets them with one. As `&`
+// holds this scope, a selector names it once: the second of `&--error &__icon` is written out
+// (`&--error .wplus-live-stream-screen__icon`), and one whose own part comes before the block's
+// (`input:checked + &__track`) says it with `@at-root #{ $theme-proof } …`. test/streams/stylesheet.test.ts checks both.
+$theme-proof: ':root:root';
+
+#{ $theme-proof } {
+
+// The streams' own buttons and fields start from the browser's style, not the theme's: what their rules below do not
+// say (a transition, user-select, a minimum height, a text-transform) is then not the theme's either. Only on an
+// element with a class of the streams, so a Better Messages room drawn in the stream keeps its own.
+[class*="wplus-live-stream-"]:where(button, input, select, textarea) {
+    all: revert;
+}
+
+// The `hidden` attribute hides an element of the streams, whatever else says how it shows: `all: revert` above took
+// the studio's file input for pictures of the host back to a browser's `display` over its `[hidden]`, so the studio on a
+// site's page showed "Choose File, No file chosen" under the backgrounds, and a theme's `input[type=file]` would do the
+// same. An attribute more than the reset, so it outranks it and every rule of a class.
+[class*="wplus-live-stream-"][hidden] {
+    display: none;
 }
 
 // The shell is what the layout measures: a sidebar's width of chat beside the player when there is
@@ -250,7 +275,7 @@
         }
     }
 
-    &--error &__icon {
+    &--error .wplus-live-stream-screen__icon {
         color: #ffb4ab;
         background: rgba(255, 90, 80, 0.14);
     }
@@ -310,7 +335,7 @@
             }
         }
 
-        &:has(.wplus-live-stream-countdown) &__icon {
+        &:has(.wplus-live-stream-countdown) .wplus-live-stream-screen__icon {
             display: none;
         }
     }
@@ -458,6 +483,13 @@
     overflow: hidden;
     height: 100%;
 
+    // Black under a picture, which hides it all the same: a phone held sideways in full screen paints the strips by its
+    // notch in the colour of what it finds at the edge, and passing over the picture it took the tile's grey, beside the
+    // picture's black bars.
+    &:has(> .wplus-live-stream-video) {
+        background: #000;
+    }
+
     // The speaker's ring, over the picture.
     &::after {
         content: "";
@@ -532,12 +564,14 @@
 }
 
 // Someone without a picture: their avatar (or initials) in a circle as large as the tile allows, their name under it.
-// Sized to the tile (a container), so a small tile beside a shared screen keeps them small.
+// Sized to the tile (a container), so a small tile beside a shared screen keeps them small. Only in a tile: a row of
+// the chat's list of who is here has the same class, and took all of this, each row laid over the last, its name in the
+// picture's white.
 .wplus-live-stream-tile {
     container-type: size;
 }
 
-.wplus-live-stream-theme .wplus-live-stream-person {
+.wplus-live-stream-theme .wplus-live-stream-tile .wplus-live-stream-person {
     position: absolute;
     inset: 0;
     display: flex;
@@ -588,7 +622,7 @@
 
 // A small tile: the circle alone.
 @container (max-height: 90px) {
-    .wplus-live-stream-theme .wplus-live-stream-person__name {
+    .wplus-live-stream-theme .wplus-live-stream-tile .wplus-live-stream-person__name {
         display: none;
     }
 }
@@ -634,11 +668,27 @@
         }
     }
 
+    // A weak connection, as a call shows one: the badges' dark glass, an amber dot (red with the connection lost) and
+    // its words a little quieter than the badges'.
     &__weak {
+        gap: 6px;
         text-transform: none;
-        letter-spacing: 0;
+        letter-spacing: 0.02em;
         font-weight: 600;
-        background: rgba(120, 72, 0, 0.85);
+        color: rgba(255, 255, 255, 0.88);
+
+        &::before {
+            content: "";
+            flex: none;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #f0b429;
+        }
+
+        &--lost::before {
+            background: #e0322b;
+        }
     }
 }
 
@@ -716,8 +766,8 @@
         transition: width 0.2s, opacity 0.2s, margin 0.2s;
     }
 
-    &:hover &__slider,
-    &:focus-within &__slider {
+    &:hover .wplus-live-stream-volume__slider,
+    &:focus-within .wplus-live-stream-volume__slider {
         width: 76px;
         opacity: 1;
         margin: 0 8px 0 2px;
@@ -825,11 +875,27 @@
             width: 1.15em;
             height: 1.15em;
         }
+
+        // After the text of a button that opens a choice (the studio's Record), smaller than its icon.
+        .wplus-live-stream-menu__chevron {
+            display: inline-flex;
+            margin-left: -2px;
+
+            .wplus-live-stream-icon {
+                width: 14px;
+                height: 14px;
+            }
+        }
     }
 
     &__list {
         position: absolute;
         z-index: 10;
+        // As wide as what it holds, wherever it stands: left to fit the room it is given, a menu placed at a point near
+        // the window's right edge (lifted into the top layer) was squeezed by that edge, measured narrower, placed
+        // further left and measured wider again, a frame at a time. In Safari on an iPhone the Settings menu slid in
+        // like that for a fifth of a second and its note dropped a line.
+        width: max-content;
         min-width: 200px;
         max-width: min(280px, 80vw);
         padding: 6px;
@@ -879,6 +945,13 @@
             outline: none;
         }
 
+        // Not yet: a recording starting or being saved.
+        &:disabled {
+            opacity: 0.55;
+            background: transparent;
+            cursor: default;
+        }
+
         &--danger {
             @include button-colours( var(--wplus-live-stream-danger) );
         }
@@ -899,9 +972,14 @@
         flex: 1;
     }
 
+    // Room for a picture's height up to 2160p in figures of one width, so Auto's, which follows what arrives while the
+    // menu is open (270p, 540p, 1080p), never changes the menu's width.
     &__hint {
+        min-width: 5ch;
         color: var(--wplus-live-stream-muted);
         font-size: 0.85em;
+        font-variant-numeric: tabular-nums;
+        text-align: end;
     }
 
     // A line under a choice's name saying what it does.
@@ -1070,6 +1148,11 @@
             height: 18px;
         }
     }
+}
+
+// Under the message, the picture gone: no person's circle and name showing through it, the message alone.
+.wplus-live-stream-stage--slow .wplus-live-stream-tile .wplus-live-stream-person {
+    visibility: hidden;
 }
 
 // The statistics over the picture (stats.tsx), read while the stream plays behind them, scrolling within the picture:
@@ -1361,6 +1444,18 @@
     align-self: center;
 }
 
+// A phone held sideways: the viewer's player no taller than the screen, so its badge at the top and its bar at the foot
+// are both in sight, the picture inside it at its shape (a 16:9 player was 380px on an iPhone's 342px, 437px on a
+// Pixel's 360px). An upright one has its own cap, above. The player's own column alone: the studio page sizes its
+// picture to the room it has (as wide as fits its height), and a Better Messages room's stage is the size of its frame.
+@media (orientation: landscape) and (max-height: 500px) {
+    .wplus-live-stream-theme:not(.wplus-live-stream-theme--full):not(.wplus-live-stream-theme--upright) .wplus-live-stream-app__main > .wplus-live-stream-stage {
+        width: 100%;
+        max-height: 100vh;
+        max-height: 100svh;
+    }
+}
+
 .wplus-live-stream-theme--full .wplus-live-stream-stage {
     width: auto;
     align-self: stretch;
@@ -1431,8 +1526,10 @@
 // narrow window), the chat goes under it: the picture the whole width at its shape, at most half the height, the chat
 // the rest, its button showing and hiding it as beside. Hidden, the picture has it all. A column kept beside it there
 // squeezed the picture into a strip with its controls cut off. Held sideways, the chat stays beside it, narrower.
-@mixin chat-below {
-    .wplus-live-stream-theme.wplus-live-stream-theme--full {
+// `$scope`, `$width` and `$height`: a preview's phone (`--portrait`), as wide as the player and as tall as the phone it
+// names, in place of the screen's.
+@mixin chat-below( $scope : '', $width : 100vw, $height : 100vh ) {
+    #{$scope}.wplus-live-stream-theme.wplus-live-stream-theme--full {
         .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
             grid-template-columns: minmax(0, 1fr);
             grid-template-rows: auto minmax(0, 1fr);
@@ -1443,28 +1540,45 @@
 
             .wplus-live-stream-stage {
                 flex: none;
-                height: min(calc(100vw * 9 / 16), 50vh);
+                height: min(calc(#{$width} * 9 / 16), calc(#{$height} / 2));
             }
 
             .wplus-live-stream-app__side {
                 border-left: 0;
                 border-top: 1px solid var(--wplus-live-stream-border);
             }
+
+            // A Better Messages room's line in the dark the room takes in full screen, as beside the picture (below):
+            // the page's theme's stood as a white stripe across the top of the dark room.
+            .wplus-live-stream-app__side:has(> .wplus-live-stream-bm-room) {
+                border-top-color: rgba(255, 255, 255, 0.08);
+            }
         }
 
         &.wplus-live-stream-theme--standard .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
-            height: min(calc(100vw * 3 / 4), 50vh);
+            height: min(calc(#{$width} * 3 / 4), calc(#{$height} / 2));
         }
 
         &.wplus-live-stream-theme--upright .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
-            height: 50vh;
+            height: calc(#{$height} / 2);
         }
     }
 }
 
+// Never where the chat is over the picture, whose own rules a phone's screen leaves to win, as of equal weight and later.
+@include chat-below( '.wplus-live-stream-theme--portrait:not(.wplus-live-stream-theme--chat-on-picture)', 100cqw, var(--wplus-live-stream-phone-height, 100vh) );
+
 @media (orientation: portrait) {
     @container wplus-live-stream-shell (max-width: 760px) {
         @include chat-below;
+
+        // A phone's screen under a Better Messages room in the room's colour, not the player's black. The player is as
+        // short as the room the keyboard leaves at the tap (keyboard.ts), and until the keyboard had risen into that room
+        // it showed as a black band across the screen under the chat. A shadow, drawn outside the column alone: the column
+        // is the whole width of the screen here, and its top stays where it is.
+        .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--full:not(.wplus-live-stream-theme--chat-on-picture) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) > .wplus-live-stream-app__side:has(> .wplus-live-stream-bm-room) {
+            box-shadow: 0 100vh 0 100vh rgba(var(--wplus-color-card-bg), 1);
+        }
     }
 }
 
@@ -1474,9 +1588,10 @@
     }
 }
 
-// A Better Messages room in the player's full screen is used where it is: Better Messages' Tap to open messages, which
-// it lays over a room on a phone, would take the room out of the full screen to the page's body, where nobody sees it.
-.wplus-live-stream-theme--full .wplus-live-stream-bm-room .wplus-tap-to-open:not(#\9) {
+// A stream's Better Messages room is used where it is, on the page as in the player's full screen: Better Messages' Tap
+// to open messages, which it lays over a room on a phone, would open the room over the whole screen, the picture gone
+// under it, and from the full screen take it out to the page's body, where nobody sees it.
+.wplus-live-stream-bm-room .wplus-tap-to-open:not(#\9) {
     display: none;
 }
 
@@ -1562,8 +1677,8 @@
         &--bottom-right { bottom: -9px; right: -9px; cursor: nwse-resize; }
     }
 
-    &--movable:hover &__size,
-    &--sizing &__size {
+    &--movable:hover .wplus-live-stream-logo__size,
+    &--sizing .wplus-live-stream-logo__size {
         opacity: 1;
     }
 }
@@ -1820,8 +1935,8 @@
         border-top: 1px solid var(--wplus-live-stream-border);
 
         // One height for everything in it, a labelled button's: its line (1.3 of its 0.92em), 7px above and below, and its
-        // border, 33.9 px at the theme's 15 px (asked on 2026-11-02: "the 3 dots button should be same height as other
-        // neighbours buttons"). Measured live in the admin's studio before: the devices 31.9, a button showing its icon
+        // border, 33.9 px at the theme's 15 px, so the menu's three dots stand as tall as the buttons beside them.
+        // Measured live in the admin's studio before: the devices 31.9, a button showing its icon
         // alone (a narrow bar) 31.9, the menu buttons 36. Go live, larger on purpose, keeps its size.
         > .wplus-live-stream-button {
             min-height: calc(1.3em + 16px);
@@ -1869,7 +1984,8 @@
 
 // Where the bar is narrow, its buttons show their icons; their names stay for screen readers.
 @container wplus-live-stream-studio (max-width: 640px) {
-    .wplus-live-stream-studio__bar .wplus-live-stream-label {
+    .wplus-live-stream-studio__bar .wplus-live-stream-label,
+    .wplus-live-stream-studio__record-menu .wplus-live-stream-menu__button > span:not(.wplus-live-stream-menu__chevron) {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -1955,6 +2071,239 @@
     }
 }
 
+.wplus-live-stream-chip--button .wplus-live-stream-icon:last-child:not(:first-child) {
+    width: 12px;
+    height: 12px;
+    margin-left: -1px;
+}
+
+// What the stream costs as it runs (cost.tsx): its chip among the figures, and the card it opens.
+.wplus-live-stream-cost {
+    --wplus-live-stream-cost-free: #1f8a4c;
+    --wplus-live-stream-cost-paid: #e08600;
+    position: relative;
+    display: inline-flex;
+
+    &__card {
+        width: 320px;
+        max-width: calc(100vw - 16px);
+        padding: 16px;
+        white-space: normal;
+        cursor: default;
+
+        &:focus { outline: 0; }
+    }
+
+    // Lit as the other chips that open something, the money and a good stream's green with it, while its card is open too.
+    .wplus-live-stream-chip--button:hover,
+    .wplus-live-stream-chip--button[aria-expanded="true"] {
+        background: var(--wplus-live-stream-accent);
+        color: var(--wplus-live-stream-accent-text, #fff);
+
+        .wplus-live-stream-chip__sub { color: inherit; }
+    }
+
+    &__title {
+        margin: 0 0 4px;
+        color: var(--wplus-live-stream-muted);
+        font: inherit;
+        font-size: 0.82em;
+        font-weight: 600;
+    }
+
+    &__now {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0;
+
+        strong {
+            font-size: 1.35em;
+            font-weight: 700;
+            line-height: 1.25;
+            font-variant-numeric: tabular-nums;
+        }
+
+        span {
+            color: var(--wplus-live-stream-muted);
+            font-size: 0.9em;
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    &__meter { margin-top: 14px; }
+
+    // How many of the unmetered viewers are taken, and those above them, on one bar.
+    &__bar {
+        display: flex;
+        gap: 2px;
+        height: 8px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--wplus-live-stream-surface-2);
+
+        span {
+            flex: none;
+            transition: width 0.4s ease;
+        }
+    }
+
+    &__free { background: var(--wplus-live-stream-cost-free); }
+    &__paid { background: var(--wplus-live-stream-cost-paid); }
+
+    &__legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 14px;
+        margin: 8px 0 0;
+        font-size: 0.85em;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__key {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+
+        &::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        &--free::before { background: var(--wplus-live-stream-cost-free); }
+        &--paid::before { background: var(--wplus-live-stream-cost-paid); }
+    }
+
+    &__why {
+        margin: 6px 0 0;
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.85em;
+        line-height: 1.45;
+    }
+
+    // What takes credits, a row each, in the lines' own type: a site's theme draws no table here.
+    &__table {
+        width: 100%;
+        margin: 14px 0 0;
+        border: 0;
+        border-collapse: collapse;
+        border-top: 1px solid var(--wplus-live-stream-border);
+        background: none;
+        font-size: 0.9em;
+        font-variant-numeric: tabular-nums;
+
+        th, td {
+            width: auto;
+            padding: 7px 0 7px 14px;
+            border: 0;
+            border-bottom: 1px solid var(--wplus-live-stream-border);
+            background: none;
+            color: inherit;
+            font-weight: 600;
+            line-height: 1.35;
+            text-align: end;
+            vertical-align: top;
+        }
+
+        th:first-child {
+            padding-inline-start: 0;
+            text-align: start;
+        }
+
+        td { white-space: nowrap; }
+
+        thead th, tbody th {
+            color: var(--wplus-live-stream-muted);
+            font-weight: 400;
+        }
+
+        thead th { font-size: 0.9em; }
+
+        .wplus-live-stream-cost__off {
+            color: var(--wplus-live-stream-muted);
+            font-weight: 400;
+        }
+
+        // The money under its credits, so the columns stay narrow.
+        .wplus-live-stream-cost__money {
+            display: block;
+            margin: 0;
+            font-size: 0.9em;
+        }
+    }
+
+    &__lines {
+        margin: 0;
+        padding: 0;
+    }
+
+    &__line {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--wplus-live-stream-border);
+        font-size: 0.9em;
+
+        dt {
+            margin: 0;
+            color: var(--wplus-live-stream-muted);
+            font-weight: 400;
+        }
+
+        dd {
+            margin: 0;
+            font-weight: 600;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        &--warn dd { color: #8a5a00; }
+    }
+
+    &__money {
+        margin-left: 6px;
+        color: var(--wplus-live-stream-muted);
+        font-weight: 500;
+    }
+
+    &__foot {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 12px 0 0;
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.85em;
+        line-height: 1.45;
+
+        a {
+            flex: none;
+            margin-left: auto;
+            color: var(--wplus-live-stream-accent);
+            font-weight: 600;
+            text-decoration: none;
+
+            &:hover { text-decoration: underline; }
+        }
+    }
+}
+
+@mixin cost-dark {
+    --wplus-live-stream-cost-free: #5fd08f;
+    --wplus-live-stream-cost-paid: #f0a63a;
+
+    .wplus-live-stream-cost__line--warn dd { color: #f3c46b; }
+}
+
+.wplus-live-stream-theme--dark .wplus-live-stream-cost { @include cost-dark; }
+@media (prefers-color-scheme: dark) {
+    .wplus-live-stream-theme--auto .wplus-live-stream-cost { @include cost-dark; }
+}
+
 .wplus-live-stream-theme--dark .wplus-live-stream-chip--good { color: #5fd08f; }
 .wplus-live-stream-theme--dark .wplus-live-stream-chip--warn { background: #3a2c10; color: #f3c46b; }
 
@@ -1977,6 +2326,12 @@
         font-size: 1em;
         font-weight: 650;
     }
+}
+
+// The recording of the stream under the ways to go live, as wide as they are together.
+.wplus-live-stream-studio__replay {
+    display: flex;
+    margin-top: 10px;
 }
 
 .wplus-live-stream-source {
@@ -2084,6 +2439,16 @@
 
 }
 
+// A line under a row of choices (what a choice costs, under the Detail's): under the cards, not the label.
+.wplus-live-stream-quality__note {
+    grid-column: 2;
+}
+
+// Music's two switches, each with its line under it: the second set apart from the first one's line.
+.wplus-live-stream-music .wplus-live-stream-setup__note + .wplus-live-stream-switch {
+    margin-top: 6px;
+}
+
 // A switch, on or off (the setup's countdown): a checkbox, drawn as a track and a knob whatever the page does to
 // checkboxes (WordPress's admin draws its own).
 .wplus-live-stream-switch {
@@ -2129,7 +2494,7 @@
         }
     }
 
-    input:checked + &__track {
+    @at-root #{ $theme-proof } input:checked + .wplus-live-stream-switch__track {
         background: var(--wplus-live-stream-accent);
 
         &::after {
@@ -2137,7 +2502,7 @@
         }
     }
 
-    input:focus-visible + &__track {
+    @at-root #{ $theme-proof } input:focus-visible + .wplus-live-stream-switch__track {
         outline: 2px solid var(--wplus-live-stream-accent);
         outline-offset: 2px;
     }
@@ -2150,9 +2515,11 @@
     }
 }
 
-// The quality to send: HD, or Full HD where the plan has it, each with the upload it needs.
+// The quality to send: HD, or Full HD where the plan has it, each with the upload it needs, and Voice or Music. The
+// cards of a row are as tall as the tallest, the field otherwise centring each on its own height.
 .wplus-live-stream-quality {
     flex-wrap: wrap;
+    align-items: stretch;
     gap: 8px;
 
     &__option {
@@ -2172,6 +2539,14 @@
             height: 16px;
             margin: 2px 0 0;
             accent-color: var(--wplus-live-stream-accent);
+
+            // In WordPress's admin the dot of a chosen one is its own ::before, which its styles for small screens size
+            // and set in for a radio of 25px: in one of 16px nothing was left of it.
+            &[type="radio"]:checked::before {
+                width: 8px;
+                height: 8px;
+                margin: 3px;
+            }
         }
 
         strong {
@@ -2198,6 +2573,17 @@
             }
         }
     }
+
+    // Two cards that share the whole width, half each: Voice or Music, the detail and the delay. One under the other
+    // where it is narrow (below).
+    &--halves {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+        .wplus-live-stream-quality__option {
+            max-width: none;
+        }
+    }
 }
 
 @container (max-width: 480px) {
@@ -2207,6 +2593,14 @@
 
     .wplus-live-stream-quality__option {
         max-width: none;
+    }
+
+    .wplus-live-stream-quality--halves {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wplus-live-stream-quality__note {
+        grid-column: auto;
     }
 }
 
@@ -2406,23 +2800,64 @@
     }
 }
 
-// Streaming from OBS: the steps, the address and key to paste into it, and whether its picture has come.
+// Streaming from OBS or another app: whether its picture has come, and the steps to it (encoder-steps.tsx).
 .wplus-live-stream-encoder {
+    --wplus-live-stream-encoder-on: #1f8a4c;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 14px;
+
+    p,
+    h4 {
+        margin: 0;
+    }
 
     &__head {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px 12px;
+        gap: 4px 12px;
+        padding: 12px 14px;
+        border-radius: var(--wplus-live-stream-radius);
+        background: color-mix(in srgb, var(--wplus-live-stream-encoder-on) 12%, var(--wplus-live-stream-surface));
     }
 
+    // Waiting, at the end of the last step, and connected, over everything.
+    &__status.wplus-live-stream-encoder__status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--wplus-live-stream-text);
+        font-size: 1em;
+        font-weight: 650;
+
+        &::before {
+            content: "";
+            flex: none;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--wplus-live-stream-muted);
+            animation: wplus-live-stream-encoder-waits 1.6s ease-in-out infinite;
+        }
+
+        &--on::before {
+            background: var(--wplus-live-stream-encoder-on);
+            animation: none;
+        }
+    }
+
+    &__hint {
+        flex: 1 0 100%;
+        padding-inline-start: 20px;
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.9em;
+    }
+
+    // Each step its number, a title and what to do, on a line that runs down to the next.
     &__steps {
         display: flex;
         flex-direction: column;
-        gap: 10px;
         margin: 0;
         padding: 0;
         list-style: none;
@@ -2430,51 +2865,57 @@
 
         > li {
             position: relative;
-            padding-left: 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 0;
+            padding-block: 0 22px;
+            padding-inline-start: 40px;
             counter-increment: wplus-live-stream-step;
-            font-size: 0.92em;
 
             &::before {
                 content: counter(wplus-live-stream-step);
                 position: absolute;
-                left: 0;
-                top: 0;
+                inset-block-start: 0;
+                inset-inline-start: 0;
+                z-index: 1;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                width: 22px;
-                height: 22px;
+                width: 26px;
+                height: 26px;
                 border-radius: 50%;
-                background: var(--wplus-live-stream-surface-2);
-                color: var(--wplus-live-stream-muted);
-                font-size: 0.8em;
+                background: color-mix(in srgb, var(--wplus-live-stream-accent) 14%, var(--wplus-live-stream-surface));
+                color: var(--wplus-live-stream-accent);
+                font-size: 0.85em;
                 font-weight: 700;
             }
-        }
-    }
 
-    &__status {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 0;
-        font-weight: 600;
-        color: var(--wplus-live-stream-muted);
-
-        &::before {
-            content: "";
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: var(--wplus-live-stream-border);
-        }
-
-        &--on {
-            color: var(--wplus-live-stream-text);
-
-            &::before {
-                background: var(--wplus-live-stream-accent);
+            &:not(:last-child)::after {
+                content: "";
+                position: absolute;
+                inset-block: 32px 6px;
+                inset-inline-start: 12px;
+                width: 2px;
+                background: var(--wplus-live-stream-border);
             }
+
+            &:last-child {
+                padding-block-end: 0;
+            }
+        }
+
+        h4 {
+            padding: 0;
+            color: var(--wplus-live-stream-text);
+            font-size: 1em;
+            font-weight: 650;
+            line-height: 26px;
+        }
+
+        p {
+            color: var(--wplus-live-stream-muted);
+            font-size: 0.92em;
         }
     }
 
@@ -2487,6 +2928,224 @@
             font-size: 0.85em;
             color: var(--wplus-live-stream-muted);
         }
+    }
+
+    &__label {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    // The buttons beside a field as tall as it.
+    &__field .wplus-live-stream-controls__row {
+        flex-wrap: nowrap;
+        align-items: stretch;
+
+        .wplus-live-stream-input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .wplus-live-stream-button {
+            flex: none;
+        }
+    }
+
+    &__chosen {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 12px;
+    }
+
+    &__price {
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.9em;
+    }
+
+    &__link {
+        appearance: none;
+        align-self: flex-start;
+        padding: 0;
+        border: 0;
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        @include button-colours( var(--wplus-live-stream-accent), transparent );
+
+        &:hover {
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--wplus-live-stream-accent);
+            outline-offset: 2px;
+        }
+    }
+
+    &__more {
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.92em;
+
+        summary {
+            width: fit-content;
+            color: var(--wplus-live-stream-accent);
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        p {
+            margin-block-start: 8px;
+            font-size: inherit;
+        }
+    }
+
+    // The steps folded away once the picture has come.
+    &__fold {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 6px;
+        padding: 2px 0;
+        border: 0;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        @include button-colours( var(--wplus-live-stream-text), transparent );
+
+        .wplus-live-stream-icon {
+            width: 18px;
+            height: 18px;
+            transition: transform 0.15s;
+        }
+
+        &[aria-expanded="true"] .wplus-live-stream-icon {
+            transform: rotate(180deg);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--wplus-live-stream-accent);
+            outline-offset: 2px;
+        }
+    }
+}
+
+@keyframes wplus-live-stream-encoder-waits {
+    50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wplus-live-stream-encoder__status::before {
+        animation: none;
+    }
+}
+
+.wplus-live-stream-theme--dark .wplus-live-stream-encoder { --wplus-live-stream-encoder-on: #5fd08f; }
+@media (prefers-color-scheme: dark) {
+    .wplus-live-stream-theme--auto .wplus-live-stream-encoder { --wplus-live-stream-encoder-on: #5fd08f; }
+}
+
+// How the app connects: a card each, the whole of it the choice.
+.wplus-live-stream-ways {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+
+    &__one {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border: 1px solid var(--wplus-live-stream-border);
+        border-radius: var(--wplus-live-stream-radius);
+        background: var(--wplus-live-stream-surface);
+        cursor: pointer;
+
+        // Over the whole card, unseen: a press anywhere on it is the choice's own.
+        input {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        strong {
+            font-size: 0.95em;
+            font-weight: 600;
+        }
+
+        small {
+            color: var(--wplus-live-stream-muted);
+            font-size: 0.8em;
+        }
+
+        &:hover {
+            border-color: var(--wplus-live-stream-accent);
+        }
+
+        &:has(input:checked) {
+            border-color: var(--wplus-live-stream-accent);
+            background: color-mix(in srgb, var(--wplus-live-stream-accent) 8%, var(--wplus-live-stream-surface));
+            box-shadow: inset 0 0 0 1px var(--wplus-live-stream-accent);
+        }
+
+        &:has(input:focus-visible) {
+            outline: 2px solid var(--wplus-live-stream-accent);
+            outline-offset: 2px;
+        }
+    }
+}
+
+// What to set in the app: a name and its value a row, two rows side by side where there is room.
+.wplus-live-stream-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--wplus-live-stream-border);
+    border-radius: var(--wplus-live-stream-radius);
+
+    &__at.wplus-live-stream-settings__at {
+        margin: 0 0 4px;
+        font-size: 0.8em;
+        font-weight: 600;
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 4px 28px;
+        margin: 0;
+
+        > div {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            min-width: 0;
+        }
+    }
+
+    dt {
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.9em;
+        font-weight: 400;
+    }
+
+    dd {
+        margin: 0;
+        font-size: 0.95em;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
     }
 }
 
@@ -2537,6 +3196,26 @@
     &:focus-visible {
         outline: 2px solid var(--wplus-live-stream-accent);
         outline-offset: 0;
+    }
+}
+
+// The picker of any other emoji after the offered reactions (Appearance.anyEmoji): a plus in a reaction's place, the
+// picker's own wrapper laid in the row as one of them.
+.wplus-live-stream-reactions .wplus-live-stream-emoji,
+.wplus-live-stream-bm-reactions .wplus-live-stream-emoji {
+    display: inline-flex;
+}
+
+.wplus-live-stream-reaction--more,
+.wplus-live-stream-bm-reaction--more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--wplus-live-stream-muted);
+
+    .wplus-live-stream-icon {
+        width: 18px;
+        height: 18px;
     }
 }
 
@@ -2774,6 +3453,11 @@
             top: 50%;
             transform: translateY(-50%);
         }
+
+        // No emoji picker beside it (a phone's keyboard has its own): no room kept for one.
+        &--bare .wplus-live-stream-input {
+            padding-right: 10px;
+        }
     }
 
     &__left {
@@ -2821,6 +3505,64 @@
             height: 20px;
         }
     }
+}
+
+// In place of a room that takes only members, for a visitor: as tall as the chat would be, the way in at its middle.
+.wplus-live-stream-chat--login {
+    min-height: 0;
+    max-height: 100%;
+}
+
+// Under the player, no taller than what it says.
+.wplus-live-stream-part--chat:not(.wplus-live-stream-part--sized) > .wplus-live-stream-chat--login,
+.wplus-live-stream-theme--chat-below:not(.wplus-live-stream-theme--full) .wplus-live-stream-app__side > .wplus-live-stream-chat--login {
+    height: auto;
+}
+
+.wplus-live-stream-chat__login {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 24px 20px;
+    text-align: center;
+
+    .wplus-live-stream-button {
+        margin-top: 10px;
+    }
+}
+
+.wplus-live-stream-chat__login-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 6px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--wplus-live-stream-accent) 12%, transparent);
+    color: var(--wplus-live-stream-accent);
+
+    .wplus-live-stream-icon {
+        width: 24px;
+        height: 24px;
+    }
+}
+
+.wplus-live-stream-chat__login-title {
+    margin: 0;
+    font-size: 1.05em;
+    font-weight: 600;
+}
+
+.wplus-live-stream-chat__login-text {
+    margin: 0;
+    max-width: 260px;
+    color: var(--wplus-live-stream-muted);
+    font-size: 0.9em;
+    line-height: 1.45;
 }
 
 // The message a moderator pinned over the chat.
@@ -2911,6 +3653,12 @@
         outline: 2px solid var(--wplus-live-stream-accent);
         outline-offset: -1px;
     }
+
+    // At least 16px on a touch screen: Safari on an iPhone zooms the whole page into a field under 16px as it is
+    // tapped, the chat's field among them (14.25px in a 15px player), and in the full screen too.
+    @media (hover: none) and (pointer: coarse) {
+        font-size: max(16px, 0.95em);
+    }
 }
 
 select.wplus-live-stream-input {
@@ -2933,7 +3681,9 @@ select.wplus-live-stream-input {
         display: none;
     }
 
-    &:empty::before {
+    // data-empty, which the field keeps while it holds nothing (src/inc/hooks/empty-mark.ts), never :empty: an :empty
+    // here costs a page with :empty inside a :has() a whole restyle at every key typed.
+    &[data-empty]::before {
         content: attr(data-placeholder);
         color: var(--wplus-live-stream-muted);
         pointer-events: none;
@@ -3011,7 +3761,7 @@ select.wplus-live-stream-input {
         color: var(--wplus-live-stream-muted);
     }
 
-    &--host &__name {
+    &--host .wplus-live-stream-message__name {
         color: var(--wplus-live-stream-accent);
     }
 
@@ -3024,7 +3774,7 @@ select.wplus-live-stream-input {
         font-variant-numeric: tabular-nums;
     }
 
-    .wplus-live-stream-theme--times &__time {
+    @at-root #{ $theme-proof } .wplus-live-stream-theme--times .wplus-live-stream-message__time {
         display: inline;
     }
 
@@ -3042,8 +3792,8 @@ select.wplus-live-stream-input {
         }
     }
 
-    &:hover &__actions,
-    &:focus-within &__actions {
+    &:hover .wplus-live-stream-message__actions,
+    &:focus-within .wplus-live-stream-message__actions {
         opacity: 1;
     }
 }
@@ -3086,7 +3836,9 @@ select.wplus-live-stream-input {
     }
 }
 
-.wplus-live-stream-person {
+// A row of who is here. Only in the list: a person without a picture on the stage has the same class, and took the
+// row's hover, the panel's colour over their tile.
+.wplus-live-stream-people__list .wplus-live-stream-person {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -3130,7 +3882,26 @@ select.wplus-live-stream-input {
         margin-left: auto;
     }
 
-    &--banned &__name {
+    &--banned .wplus-live-stream-person__name {
+        color: var(--wplus-live-stream-muted);
+        font-weight: 500;
+    }
+
+    // A guest of the site's chat, not a member: said beside the name, quieter than a role on the stream.
+    &__kind {
+        flex: none;
+        padding: 0 5px;
+        border: 1px solid var(--wplus-live-stream-border);
+        border-radius: 4px;
+        color: var(--wplus-live-stream-muted);
+        font-size: 0.72em;
+        font-weight: 600;
+        line-height: 1.6;
+        white-space: nowrap;
+    }
+
+    // A visitor nobody knows: named by the list, so it reads as a label more than a name.
+    &--visitor .wplus-live-stream-person__name {
         color: var(--wplus-live-stream-muted);
         font-weight: 500;
     }
@@ -3573,6 +4344,30 @@ select.wplus-live-stream-input {
             flex: none;
             max-width: none;
         }
+
+        // Better Messages draws an arrow in every select of its wraps, beside the one the call's settings already draw.
+        .wplus-switch-device-select-wrap select:not(#\9):not(#\9) {
+            padding-inline-end: 1.4em;
+            background-image: none;
+        }
+    }
+
+    // The statistics, a button as the quality over it, where Better Messages leaves bare text in the theme's size.
+    button.wplus-live-stream-bm-stats:not(#\9) {
+        padding: 8px 10px !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        border-radius: var(--wplus-radius-input, 8px) !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #fff !important;
+        font-size: 13px !important;
+        line-height: 20px !important;
+        text-align: center;
+        cursor: pointer;
+
+        &:hover {
+            background: rgba(255, 255, 255, 0.12) !important;
+            border-color: rgba(255, 255, 255, 0.28) !important;
+        }
     }
 
     .wplus-live-stream-bm-volume input[type="range"] {
@@ -3732,6 +4527,23 @@ select.wplus-live-stream-input {
     }
 }
 
+// The room's field at least 16px on a touch screen, as the stream's own: Safari on an iPhone zooms the whole page into
+// a field under 16px as it is tapped, the player with it (Better Messages draws its field at 15px). In the stream alone.
+@media (hover: none) and (pointer: coarse) {
+    .wplus-live-stream-bm-room .wplus-editor-content:not(#\9) {
+        font-size: 16px;
+    }
+}
+
+// The room's composer typed in on an iPhone 16px off the keyboard, as Better Messages keeps it, out of the band above
+// the keyboard's bar where a tap only closes the keyboard, over the picture too, and no more. Better Messages adds what
+// the keyboard covers of the page to that gap, for its own messenger laid over the whole page. The player fits itself
+// to the room above the keyboard (keyboard.ts), so that came twice: in an iPhone simulator a gap of 353px under the
+// field, which stood right under the picture with no room left for the messages.
+body.wplus-mobile-device-ios.wplus-reply-area-focused .wplus-live-stream-theme .wplus-live-stream-bm-room .wplus-composer:not(#\9) {
+    border-bottom: 16px solid transparent;
+}
+
 // The room keeps to the stream: none of its header's ways out of it, the dash that docks it among the page's mini chats
 // or opens the messenger, and the arrows that take the room over the whole page; and in full screen not its More menu
 // either, which it opens on the page's body, outside the full screen, where nobody sees it.
@@ -3740,6 +4552,13 @@ select.wplus-live-stream-input {
 .wplus-live-stream-bm-room [data-action-key="unmaximize"],
 .wplus-live-stream-theme--full .wplus-live-stream-bm-room [data-action-key="more"] {
     display: none !important;
+}
+
+// In a phone's full screen the room's header goes too, as it does over the picture: the picture says what is live and
+// how many watch, the room is the stream's, and a phone has little height to spare, held sideways least of all. Its
+// search and who is in the room stay on the page.
+.wplus-live-stream-theme--phone.wplus-live-stream-theme--full .wplus-live-stream-bm-room .wplus-thread-header:not(#\9) {
+    display: none;
 }
 
 // In full screen the room meets the screen's edges square, as the light chat does there: none of Better Messages'
@@ -4025,6 +4844,12 @@ $studio-controls: 150px;
         font-size: 0.78em;
         line-height: 20px;
         text-align: center;
+
+        // A count to read, not something asking for the host (the Viewers tab's how many watch).
+        &--quiet {
+            background: var(--wplus-live-stream-surface-2);
+            color: var(--wplus-live-stream-muted);
+        }
     }
 
     &__panel {
@@ -4055,6 +4880,21 @@ $studio-controls: 150px;
                 overflow: hidden;
                 clip-path: inset(50%);
                 white-space: nowrap;
+            }
+        }
+
+        // Who is here, its rows to the panel's edges as in the chat.
+        &--viewers {
+            padding: 0;
+            overflow: hidden;
+
+            > .wplus-live-stream-people {
+                flex: 1;
+                min-height: 0;
+            }
+
+            .wplus-live-stream-studio-page__note {
+                margin: 8px 12px 0;
             }
         }
 
@@ -4140,9 +4980,9 @@ $studio-controls: 150px;
         }
 
         // As wide as the column, and at the top of it.
-        &__picture,
-        .wplus-live-stream-theme--standard &__picture,
-        .wplus-live-stream-theme--upright &__picture {
+        @at-root #{ $theme-proof } .wplus-live-stream-studio-page__picture,
+        #{ $theme-proof } .wplus-live-stream-theme--standard .wplus-live-stream-studio-page__picture,
+        #{ $theme-proof } .wplus-live-stream-theme--upright .wplus-live-stream-studio-page__picture {
             height: auto;
             min-height: 0;
             container-type: inline-size;
@@ -4166,10 +5006,13 @@ $studio-controls: 150px;
 }
 
 // The Live stream block's ready layouts (the WordPress plugin's Easy_Stream_Render::LAYOUTS): the stream's parts
-// in a column or two, the chat beside the player down to a phone's width, under it below that.
+// in a column or two, the chat beside the player down to a phone's width, under it below that. Joined to the player
+// where the site puts the chat there (`--joined`, _chat-layouts.scss), whose rules for the parts inside ask the
+// layout's width by its name.
 
 .wplus-live-stream-layout {
     container-type: inline-size;
+    container-name: wplus-live-stream-layout;
     width: 100%;
 
     &__grid {
@@ -4319,6 +5162,70 @@ $studio-controls: 150px;
     flex-basis: 100%;
 }
 
+// The stream on this computer (capture.tsx): Record where the site and this computer both record, a button of the
+// bar's size opening the two, its icon red while either records; this computer's Record alone counting while it
+// records; what the screenshot says to a screen reader; and the note of a recording being saved or saved, over the
+// studio's body.
+.wplus-live-stream-studio__record-menu {
+    .wplus-live-stream-menu__button {
+        min-height: calc(1.3em + 16px);
+        line-height: 1.3;
+        white-space: nowrap;
+
+        &:hover {
+            background: var(--wplus-live-stream-surface-2);
+        }
+    }
+
+    &--on .wplus-live-stream-menu__button > .wplus-live-stream-icon {
+        color: #c62828;
+    }
+}
+
+.wplus-live-stream-studio__record-local.wplus-live-stream-button--on {
+    font-variant-numeric: tabular-nums;
+
+    .wplus-live-stream-rec__dot {
+        color: #e53935;
+    }
+}
+
+.wplus-live-stream-studio__capture-said {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.wplus-live-stream-studio__capture-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 10px 12px 10px 14px;
+    border-radius: var(--wplus-live-stream-radius);
+    background: var(--wplus-live-stream-surface-2);
+    color: var(--wplus-live-stream-text);
+
+    > span:not(.wplus-live-stream-spinner) {
+        min-width: 0;
+        flex: 1;
+        overflow-wrap: anywhere;
+    }
+
+    > .wplus-live-stream-icon {
+        flex: none;
+        color: var(--wplus-live-stream-live);
+    }
+
+    &.wplus-live-stream-controls__error {
+        background: none;
+        padding: 0;
+    }
+}
+
 .wplus-live-stream-dialog__box--wide {
     max-width: 1240px;
     max-height: calc(100vh - 32px);
@@ -4339,3 +5246,8 @@ $studio-controls: 150px;
 
 // The test stream (test-stream.tsx): its card in the studio and its badge on the stream's page.
 @import "test";
+
+// The chat joined to the player and over the picture (Appearance.chat), after everything they change.
+@import "chat-layouts";
+
+} // :root:root, opened under the custom properties at the top

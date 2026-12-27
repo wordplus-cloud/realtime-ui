@@ -1,0 +1,217 @@
+// Emoji reactions (reactions.tsx): the row the dock's Reactions opens, the emoji rising over the stage with the name
+// of who sent it, and the same emoji in a corner of the sender's tile for as long (REACTION_SHOWN_MS, 4 s, the
+// animations' length here). With reduced motion nothing rises: the tile's mark fades in and out.
+
+.wplus-call-wrap .wplus-call-reactions {
+    padding: 6px;
+}
+
+// As many to a line as reactions.tsx says (reactionsPerLine: up to seven, More Reactions with the emoji before it).
+.wplus-call-wrap .wplus-call-reactions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    max-width: calc(var(--wplus-call-reactions-line, 6) * 46px);
+}
+
+.wplus-call-wrap .wplus-call-reaction {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    // An emoji drawn as text (native emoji, or the site's before its images are ready) as large as the images below.
+    // Better Messages resets every button of its messenger with `font: inherit !important` (better-messages.scss),
+    // which made it the 13px of the row around it, half the size of the images.
+    &:not(#\9) {
+        font-size: 28px !important;
+        line-height: 1 !important;
+    }
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
+
+    &:disabled {
+        opacity: 0.42;
+        cursor: default;
+        transform: none;
+        background: transparent;
+    }
+
+    img {
+        display: block;
+        width: 28px;
+        height: 28px;
+    }
+
+    &:enabled:hover,
+    &:focus-visible {
+        background: rgba(255, 255, 255, 0.1);
+        transform: scale(1.12);
+    }
+
+    &:enabled:active {
+        transform: scale(0.94);
+    }
+
+    &:focus-visible {
+        outline: 2px solid rgba(var(--wplus-color-accent), 1);
+        outline-offset: 1px;
+    }
+}
+
+.wplus-call-wrap .wplus-call-reaction-more {
+    color: rgba(255, 255, 255, 0.8);
+
+    &[aria-expanded="true"] {
+        background: rgba(255, 255, 255, 0.14);
+    }
+}
+
+// The call wrap clips at the actual edges. Keep this inset visible so the 16px drift can use either margin.
+.wplus-call-wrap .wplus-call-rising {
+    position: absolute;
+    inset: 8px 18px min(88px, 30%);
+    container-type: size;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.wplus-call-wrap .wplus-call-rising__item {
+    position: absolute;
+    bottom: 0;
+    left: var(--wplus-rise-x);
+    width: max-content;
+    max-width: 100%;
+    // Travel within the call, including a small floating call window. Reserve the glyph and its label.
+    --wplus-rise-room: 38vh;
+    @supports (height: 1cqh) {
+        --wplus-rise-room: max(0px, 100cqh - 72px);
+    }
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    opacity: 0;
+    animation: wplus-call-rise 4s cubic-bezier(0.25, 0.32, 0.62, 0.86) both;
+    will-change: transform, opacity;
+}
+
+.wplus-call-wrap .wplus-call-rising__emoji {
+    font-size: 40px;
+    line-height: 1;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+
+    img {
+        display: block;
+        width: 40px;
+        height: 40px;
+    }
+}
+
+.wplus-call-wrap .wplus-call-rising__name {
+    box-sizing: border-box;
+    max-width: min(156px, 100%);
+    overflow: hidden;
+    padding: 2px 8px;
+    background: rgba(0, 0, 0, 0.62);
+    border-radius: var(--wplus-radius-pill, 999px);
+    color: #fff;
+    font-size: 12px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@keyframes wplus-call-rise {
+    // One uninterrupted transform. The percentages account for the label's own width at either edge.
+    0% {
+        opacity: 0;
+        transform: translate3d(calc(-1 * var(--wplus-rise-x)), calc(-1 * var(--wplus-rise-lift) * var(--wplus-rise-room)), 0);
+    }
+    6%, 76% { opacity: 1; }
+    100% {
+        opacity: 0;
+        transform: translate3d(calc(var(--wplus-rise-drift) - var(--wplus-rise-x)), calc(-0.82 * var(--wplus-rise-room)), 0);
+    }
+}
+
+// The sender's tile: a round mark in its top start corner (the raised hand and Viewer are at the end), and on an
+// audio tile beside the avatar.
+.wplus-call-wrap .wplus-tile-reaction {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    inset-inline-start: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    @include wplus-call-glass(0.55);
+    border-radius: 50%;
+    font-size: 24px;
+    line-height: 1;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+
+    &[data-fading] {
+        opacity: 0;
+        transition-duration: 0.4s;
+    }
+
+    > span {
+        display: inline-flex;
+        animation: wplus-tile-reaction-fade 0.16s ease;
+    }
+
+    img {
+        display: block;
+        width: 24px;
+        height: 24px;
+    }
+}
+
+.wplus-call-wrap .wplus-group-call-input-audio .wplus-info-avatar {
+    position: relative;
+
+    .wplus-tile-reaction {
+        top: -8px;
+        inset-inline-start: auto;
+        inset-inline-end: -10px;
+        width: 28px;
+        height: 28px;
+        font-size: 16px;
+
+        img {
+            width: 16px;
+            height: 16px;
+        }
+    }
+}
+
+@keyframes wplus-tile-reaction-fade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wplus-call-wrap .wplus-call-rising {
+        display: none;
+    }
+
+    .wplus-call-wrap .wplus-call-reaction {
+        transition: none;
+
+        &:hover,
+        &:focus-visible,
+        &:active {
+            transform: none;
+        }
+    }
+}

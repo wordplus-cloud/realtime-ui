@@ -5,6 +5,8 @@ import { host } from "../../host.ts";
 import { CallContext, type CallContextInterface, type TurnOnAnswer } from "./context.ts";
 import pressable from "./pressable.ts";
 import { turnOnAnswerText } from "./ask-prompt.tsx";
+import { FreshHandsContext } from "./fresh-hands.ts";
+import usePendingActions from "../../inc/calls/pending.ts";
 
 /** Whether this browser plays a sound when someone raises a hand: on unless a moderator turned it off in Host Controls. */
 export const HAND_SOUND_KEY = 'wordplus-call-hand-sound';
@@ -113,6 +115,7 @@ function chime( context: AudioContext ) {
  */
 export function useHostToasts(): [ HostToast[], ( id: number ) => void ] {
     const { participants, connectionState, selectedSpeakerDevice, turnOnAsks } = useContext<CallContextInterface>( CallContext );
+    const { mark, unmark } = useContext( FreshHandsContext );
     const [ toasts, setToasts ] = useState<HostToast[]>( [] );
     const shown = useRef<HostToast[]>( [] );
     const seen = useRef<Map<string, boolean> | null>( null );
@@ -216,6 +219,11 @@ export function useHostToasts(): [ HostToast[], ( id: number ) => void ] {
 
         if ( ! left.size && ! lowered.size && ! joined.length && ! hands.length ) return;
 
+        // Their tile is marked while the hand is news (fresh-hands.ts), and no longer once it is down or they left.
+        left.forEach( unmark );
+        lowered.forEach( unmark );
+        hands.forEach( mark );
+
         const person = ( key: string ): HostToastPerson => {
             const participant = participants.get( key )!;
             return { key, name: plain( participant.name ), avatar: participant.avatar };
@@ -299,9 +307,20 @@ export function useHostToasts(): [ HostToast[], ( id: number ) => void ] {
 /**
  * A moderator's toasts, in the stage's top corner, newest first (useHostToasts). Better Messages draws them for its
  * moderators alone: a member is not told of every hand and every arrival.
+ *
+ * A hand's toast lowers it too. The corner it stands in is where the top tile's own hand is drawn, which it covered for
+ * its ten seconds: the moderator who wanted to lower the hand then could not reach it.
+ * Lowered, the toast goes with the hand.
  */
 export default function HostToasts() {
     const [ toasts, dismiss ] = useHostToasts();
+    const { participants, lowerHand } = useContext<CallContextInterface>( CallContext );
+    const [ isPending, run ] = usePendingActions();
+
+    const lower = ( toast: HostToast ) => {
+        const participant = participants.get( toast.people[ 0 ]?.key );
+        if ( participant?.handRaised ) run( 'hand:' + toast.id, () => lowerHand( participant.identity ) );
+    };
 
     return <div className="wplus-call-host-toasts" role="status">
         { toasts.slice().reverse().map( ( toast ) =>
@@ -310,6 +329,10 @@ export default function HostToasts() {
                     ? <span className="wplus-call-host-toast-icon" aria-hidden="true"><Icon name="raisehand" size={ 16 } /></span>
                     : <img className="wplus-call-host-toast-avatar" src={ toast.people[ 0 ].avatar || host().defaultAvatar() } alt="" /> }
                 <span className="wplus-call-host-toast-text">{ toastText( toast ) }</span>
+                { toast.kind === 'hand' &&
+                    <span { ...pressable( () => lower( toast ) ) } className="wplus-call-host-toast-action" data-busy={ isPending( 'hand:' + toast.id ) ? 1 : undefined }>
+                        { isPending( 'hand:' + toast.id ) ? <Icon name="spinner" size={ 14 } className="wplus-svg-animate" /> : _x( 'Lower Hand', 'Group Video Chat', 'bp-better-messages' ) }
+                    </span> }
                 <span { ...pressable( () => dismiss( toast.id ) ) } className="wplus-call-host-toast-close" aria-label={ _x( 'Dismiss', 'Call Controls', 'bp-better-messages' ) }>
                     <Icon name="x" size={ 14 } />
                 </span>

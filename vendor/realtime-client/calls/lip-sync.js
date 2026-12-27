@@ -1,48 +1,11 @@
-/**
- * Lip sync in a room: each person's picture played with its own sound, as measured where they play, and their holds
- * moved until the two meet (2026-10-19), with the media server's dynamic playout delay in mind.
- *
- * The media server holds pictures, a call's from 150 ms (WordPlus Mesh's playout delay), raised on a path that repairs
- * up to 400 and lowered again, and a shared screen from 300; the client holds sound. A fixed rule between the two (the
- * sound as long as its picture, less 100 ms) left a person's picture anywhere from 60 ms before their voice to 40 ms
- * after, and a browser's own showing of a picture against its sound moved by tens of milliseconds from one call to the
- * next (WordPlus Mesh's TestLipSync, 2026-10-19: Chromium holding neither, its picture 44 to 96 ms early).
- *
- * So each look reads what the browser plays of each: its stats' estimatedPlayoutTimestamp, the sender's time of what
- * plays at the stats' instant, which Chromium gives for a picture and a sound of one stream (the media server pairs a
- * person's camera and microphone, a screen and its sound). Their difference is how far the picture plays behind its
- * sound, within about 20 ms of a flash and its beep timed where they're seen and heard (TestLipSync, Chromium:
- * -23 to +14 ms against the stats). Once LIP_SYNC.samples readings in a row are past LIP_SYNC.tolerance, the late one
- * plays sooner if it was held longer than the call's own, else the early one is held longer: a part of the gap a look,
- * so a reading that misjudged moves little. The browser plays what it was told, which the next readings show, whatever
- * the media server holds meanwhile.
- *
- * The stats tell when a sound leaves for the speaker, not when it's heard: the output's own delay (16 ms in the lab,
- * 150-250 ms on Bluetooth headphones) plays it that much later, so it counts against the sound (audioOutputDelay, which
- * reads the call's speaker; soundDelay). With it the stats were within -20 to +8 ms of the flashes (TestLipSync,
- * 2026-10-19, Chromium on the mesh).
- *
- * WebKit's stats are 40-60 ms off what it plays, so a caller lets the browser sync a WebKit page itself (the pairing
- * does it there: +3 ms held). A browser that gives no reading (Firefox, or tracks of two streams) leaves the pair to
- * the caller's own rule (syncPair answers null).
- */
 import { settingNumber } from "./room-publish.js";
 export const LIP_SYNC = {
-    /** A gap this small either way is left alone, ms: a reading's own wander from one look to the next. */
     tolerance: 10,
-    /** Readings in a row past the tolerance before the holds move, and the gap they take is their median. */
     samples: 2,
-    /** The share of the gap a move takes. */
     gain: 0.7,
-    /** The most a move takes, ms. */
     maxStep: 80,
-    /** The most a hold is set to, ms: jitterBufferTarget's 4 s. */
     max: 4000,
 };
-/**
- * 1.0.53: LIP_SYNC as the node's settings give it (lipsync.toleranceMs, lipsync.samples, lipsync.gain,
- * lipsync.maxStepMs, playout.maxHoldMs): live, read at every look.
- */
 export function lipSyncNumbers(settings) {
     return {
         tolerance: settingNumber(settings, 'lipsync.toleranceMs', LIP_SYNC.tolerance),
@@ -52,39 +15,33 @@ export function lipSyncNumbers(settings) {
         max: settingNumber(settings, 'playout.maxHoldMs', LIP_SYNC.max)
     };
 }
-/**
- * The sender's time of what a receiver plays now, less now, in ms (estimatedPlayoutTimestamp, at its stats' instant);
- * null when the browser doesn't say.
- */
 async function playingBehind(receiver) {
-    let behind = null;
+    let reading = null;
     try {
         (await receiver.getStats()).forEach((stat) => {
             if (stat.type === 'inbound-rtp' && stat.estimatedPlayoutTimestamp && stat.timestamp) {
-                behind = stat.estimatedPlayoutTimestamp - stat.timestamp;
+                reading = {
+                    behind: stat.estimatedPlayoutTimestamp - stat.timestamp,
+                    frames: Number.isFinite(stat.framesDecoded) ? stat.framesDecoded : undefined,
+                    ssrc: stat.ssrc
+                };
             }
         });
     }
     catch (e) {
         return null;
     }
-    return behind;
+    return reading;
 }
-/**
- * How far a picture plays behind its sound now, in ms (above 0 behind, below 0 ahead), as the browser's stats tell
- * it; null when they don't.
- */
-export async function playoutLag(picture, sound) {
+async function readLag(picture, sound) {
     const [p, s] = await Promise.all([playingBehind(picture), playingBehind(sound)]);
-    return p === null || s === null ? null : Math.round(s - p);
+    return p === null || s === null ? null : { lag: Math.round(s.behind - p.behind), frames: p.frames, ssrc: p.ssrc };
 }
-// One context of the page's, kept while a call runs, to read the speaker's own delay by; closeAudioOutput lets it go.
+export async function playoutLag(picture, sound) {
+    return (await readLag(picture, sound))?.lag ?? null;
+}
 let probe = null;
 let probeSink = '';
-/**
- * The delay of the speaker a call plays on, in ms (AudioContext.outputLatency: its device's, Bluetooth's included);
- * sinkId the call's chosen one, '' the default. 0 where the browser can't tell, or can't open a context yet.
- */
 export async function audioOutputDelay(sinkId = '') {
     try {
         if (!probe) {
@@ -106,7 +63,6 @@ export async function audioOutputDelay(sinkId = '') {
         return 0;
     }
 }
-/** Lets audioOutputDelay's context go, once no call runs. */
 export function closeAudioOutput() {
     const ctx = probe;
     probe = null;
@@ -120,27 +76,29 @@ function setHold(receiver, hold) {
     }
     catch (e) { }
 }
-/**
- * One look at a pair: its lag read, the sound heard soundDelay ms after the stats say it plays (its output's own delay,
- * audioOutputDelay), and, once LIP_SYNC.samples readings in a row are past LIP_SYNC.tolerance, the holds moved toward
- * meeting, neither under base (the call's own hold) nor over LIP_SYNC.max. The lag read, or null when the browser
- * can't tell or can't hold: the caller's own rule then holds the pair.
- */
 export async function syncPair(pair, state, base, soundDelay = 0, n = LIP_SYNC) {
     const sounds = pair.sounds.filter((sound) => 'jitterBufferTarget' in sound);
     if (!('jitterBufferTarget' in pair.picture) || sounds.length === 0)
         return null;
-    const read = await playoutLag(pair.picture, sounds[0]);
-    if (read === null)
+    const read = await readLag(pair.picture, sounds[0]);
+    if (read === null) {
+        state.delete(pair.picture);
         return null;
-    const lag = read - Math.round(soundDelay);
-    const seen = state.get(pair.picture) ?? { lags: [] };
+    }
+    const lag = read.lag - Math.round(soundDelay);
+    const previous = state.get(pair.picture);
+    const seen = { lags: previous?.lags ?? [], frames: read.frames, ssrc: read.ssrc };
     state.set(pair.picture, seen);
+    if (read.frames === 0 ||
+        (read.frames !== undefined && previous?.frames !== undefined && read.frames <= previous.frames) ||
+        (read.ssrc !== undefined && previous?.ssrc !== undefined && read.ssrc !== previous.ssrc)) {
+        seen.lags = [];
+        return lag;
+    }
     if (Math.abs(lag) <= n.tolerance) {
         seen.lags = [];
         return lag;
     }
-    // a reading the other way starts the count again
     if (seen.lags.length > 0 && Math.sign(seen.lags[0]) !== Math.sign(lag))
         seen.lags = [];
     seen.lags.push(lag);
@@ -153,15 +111,12 @@ export async function syncPair(pair, state, base, soundDelay = 0, n = LIP_SYNC) 
     let picture = holdOf(pair.picture, base);
     let sound = Math.max(...sounds.map((s) => holdOf(s, base)));
     if (move > 0) {
-        // the picture behind: played sooner while it was held longer than the call's own, then the sound held longer
         const sooner = Math.min(move, picture - base);
         picture -= sooner;
         sound = Math.min(n.max, sound + move - sooner);
     }
     else {
         move = -move;
-        // the picture ahead: the sound played sooner while it was held longer than the call's own, then the picture
-        // held longer
         const sooner = Math.min(move, sound - base);
         sound -= sooner;
         picture = Math.min(n.max, picture + move - sooner);

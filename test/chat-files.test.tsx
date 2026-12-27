@@ -69,7 +69,8 @@ const pick = async ( container: HTMLElement, files: File[] ) => {
     Object.defineProperty( input, 'files', { value: files, configurable: true } );
     await act( async () => { fireEvent.change( input ); } );
 };
-const send = ( container: HTMLElement ) => container.querySelector( '.wplus-composer__row [role="button"]:last-of-type' ) as HTMLElement;
+// The row's last button, whatever stands beside the paperclip (its count goes with a refused file alone).
+const send = ( container: HTMLElement ) => [ ...container.querySelectorAll( '.wplus-composer__row [role="button"]' ) ].at( -1 ) as HTMLElement;
 
 describe( 'files in the chat', () => {
     beforeEach( () => {
@@ -168,6 +169,11 @@ describe( 'files in the chat', () => {
         expect( chips()[ 1 ].querySelector( '.wplus-staged-chip__status' )?.textContent ).toBe( 'Only pictures of the item, please' );
         // Neither goes: nothing to send.
         expect( send( container ).getAttribute( 'aria-disabled' ) ).toBe( 'true' );
+        // The paperclip counts what goes with the message: refused files are not among them.
+        expect( container.querySelector( '.wplus-composer__attach-badge' ), 'no count for refused files' ).toBeNull();
+        await pick( container, [ photo( 'fine.jpg' ) ] );
+        expect( container.querySelector( '.wplus-composer__attach-badge' )?.textContent ).toBe( '1' );
+        await act( async () => { fireEvent.click( chips()[ 2 ].querySelector( '.wplus-staged-chip__remove' )! ); } );
 
         await act( async () => { fireEvent.click( chips()[ 0 ].querySelector( '.wplus-staged-chip__remove' )! ); } );
         expect( chips() ).toHaveLength( 1 );

@@ -5,6 +5,6 @@
 
 export * from "./components/polls/core.ts";
 export { PollCard, PollEndedCard, PollIcon, pollDeadline, pollKind, type PollCardProps, type PollEndedCardProps } from "./components/polls/card.tsx";
-export { PollForm, pollErrorText, type PollFormFeatures, type PollFormProps } from "./components/polls/form.tsx";
+export { PollForm, pollErrorText, type PollFormFeatures, type PollFormProps, type PollSpan } from "./components/polls/form.tsx";
 export { PollVoters, type PollVotersPage, type PollVotersProps } from "./components/polls/voters.tsx";
 export { addPollLanguages } from "./inc/poll-languages.ts";

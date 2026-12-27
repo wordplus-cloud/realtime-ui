@@ -13,7 +13,7 @@ const PREACT = [
 ];
 // The tests of the chat's parts, which run on Preact too, and of a call between two and its devices, which Live
 // Support's visitor panel draws on Preact as well, and of the call's menus in a shadow root, as its bubble has one.
-const PREACT_TESTS = [ 'test/chat-parts.test.tsx', 'test/private-call-screen.test.tsx', 'test/calls.test.tsx', 'test/device-panel.test.tsx', 'test/presence.test.tsx', 'test/chat-files.test.tsx', 'test/icon-sets.test.tsx', 'test/label-corpus.test.tsx', 'test/preact-parts.test.tsx', 'test/shadow-root.test.tsx' ];
+const PREACT_TESTS = [ 'test/chat-parts.test.tsx', 'test/private-call-screen.test.tsx', 'test/calls.test.tsx', 'test/device-panel.test.tsx', 'test/presence.test.tsx', 'test/chat-files.test.tsx', 'test/icon-sets.test.tsx', 'test/label-corpus.test.tsx', 'test/preact-parts.test.tsx', 'test/form-fields.test.tsx', 'test/forms/fields.test.tsx', 'test/forms/view.test.tsx', 'test/shadow-root.test.tsx' ];
 
 export default defineConfig( {
     plugins: [

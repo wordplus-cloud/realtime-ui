@@ -1,21 +1,6 @@
 import { browserLabel, platformLabel } from "./platform.js";
 import { randomId } from "./types.js";
 import { selectedPair } from "./pair.js";
-/**
- * What a one-to-one call that runs over LiveKit was between.
- *
- * A direct call reports this from its own peer connection, which is how the
- * record can be read afterwards as "this went straight there" or "this went
- * through the relay". A call that never took the direct path — a browser that
- * asked for `transport: sfu`, or one that gave up and handed off — had no such
- * report at all, so exactly the calls most worth looking at said nothing about
- * themselves. The server accepts the same `report` op from a participant of an
- * SFU-mode record without a joined session, and this sends it.
- *
- * The leg described is the one this side actually has: client to SFU. Both of
- * LiveKit's peer connections are read and the publisher's pair in use wins,
- * since they run over the same transport.
- */
 const REPORT_INTERVAL = 15000;
 function pairFrom(report) {
     if (!report)
@@ -25,7 +10,6 @@ function pairFrom(report) {
         if (entry && entry.id)
             byId.set(entry.id, entry);
     });
-    // The pair in use, not any pair once nominated (pair.ts).
     const entry = selectedPair(report);
     if (!entry)
         return null;
@@ -49,9 +33,6 @@ export class SfuReporter {
     close() {
         this.closed = true;
     }
-    // `carried` is what the direct path had moved before the hand-off, so
-    // the room leg's counters say what the whole call carried rather than
-    // starting the call over at zero.
     async report(room, bytesSent, bytesReceived, final = false, carried = { sent: 0, recv: 0 }) {
         if (this.closed && !final)
             return;
@@ -77,9 +58,6 @@ export class SfuReporter {
             browser: browserLabel(),
             platform: platformLabel(),
             client: 'web',
-            // Which leg this is. Without it the relay filed this over the
-            // direct path's report, and a call that fell over kept only the
-            // room's account of itself.
             leg: 'sfu',
             path: (pair.local === 'relay' || pair.remote === 'relay') ? 'relay' : 'direct',
             candidate: pair,

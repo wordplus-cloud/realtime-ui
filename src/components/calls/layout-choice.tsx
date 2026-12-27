@@ -4,6 +4,7 @@ import { CallContext, type CallContextInterface, type CallParticipant } from "./
 import Tooltip from "../helpers/tooltip.tsx";
 import Icon, { type IconName } from "../../primitives/icons.tsx";
 import { ModerationRow } from "./moderation-panels.tsx";
+import { HideReactionsRow } from "./reactions.tsx";
 import KeptMedia from "./kept-media.tsx";
 import pressable from "./pressable.ts";
 import { PinsContext, mainKeys, spotlitKeys } from "./spotlight.tsx";
@@ -294,6 +295,7 @@ export function LayoutChoices() {
             label={_x('Hide Self View', 'Call Layout', 'bp-better-messages')}
             note={_x('Only on your screen: the others still see you.', 'Call Layout', 'bp-better-messages')}
             onClick={ () => setChoice( { ...choice, hideSelf: ! choice.hideSelf } ) } />
+        <HideReactionsRow />
     </div>;
 }
 

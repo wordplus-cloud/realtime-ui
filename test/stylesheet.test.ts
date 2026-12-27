@@ -11,7 +11,7 @@ import { compileStylesheet, hostOf, prefixed, usedRules, usedTokens, wordsOf } f
 const root = join( dirname( fileURLToPath( import.meta.url ) ), '..' );
 const files = ( dir: string ): string[] => readdirSync( dir ).flatMap( ( name ) => statSync( join( dir, name ) ).isDirectory() ? files( join( dir, name ) ) : [ join( dir, name ) ] );
 const sources = files( join( root, 'src' ) ).map( ( file ) => readFileSync( file, 'utf8' ) ).join( '\n' );
-const CHAT = [ 'chat/messages', 'chat/reactions', 'chat/composer', 'chat/attachments', 'chat/chat' ];
+const CHAT = [ 'chat/messages', 'chat/system-line', 'chat/reactions', 'chat/composer', 'chat/attachments', 'chat/fields', 'chat/chat' ];
 
 it( 'compiles the chat\'s stylesheet the build wrote, tokens and all', async () => {
     const css = await compileStylesheet( { parts: CHAT, reads: sources } );
@@ -154,6 +154,30 @@ it( 'keeps the typing dots still where motion is asked to be reduced, as the dur
     const css = await compileStylesheet( { parts: [ 'presence/presence' ], prefix: 'wps', uses: 'wps-typing-dots wps-typing-dots__dot' } );
     expect( css ).toMatch( /animation: wps-typing / );
     expect( css ).toMatch( /@media \(prefers-reduced-motion: reduce\) \{\s*\.wps-typing-dots__dot \{\s*animation: none;\s*\}\s*\}/ );
+}, 60_000 );
+
+it( 'draws a checkbox\'s tick in the colour on the accent and its box in the field\'s line, for a host whose tokens mix currentColor', async () => {
+    // A form on a page takes the colour of the page's text (Live Support's form.css: --wps-form-field-line from
+    // currentColor), which resolves where it is used: a box in the colour on the accent drew its border white.
+    const css = await compileStylesheet( { parts: [ 'chat/fields' ] } );
+    const box = /\.wplus-form-field__box \{([^}]*)\}/.exec( css )![ 1 ]!;
+    expect( box ).toMatch( /border: 1\.5px solid var\(--wplus-form-field-line/ );
+    expect( box ).not.toMatch( /(^|[;\s])color:/ );
+    expect( css ).toMatch( /\.wplus-form-field__box svg \{[^}]*color: var\(--wplus-form-field-on-accent/ );
+}, 60_000 );
+
+it( 'gives the fields to a host that sets their colours itself with neither fallbacks nor armor, the same rules otherwise', async () => {
+    // Live Support's panel: its own --wps-form-field-… on its pre-chat form, in a shadow root no theme reaches.
+    const full = await compileStylesheet( { parts: [ 'chat/fields' ], host: true } );
+    const hosted = await compileStylesheet( { parts: [ 'chat/fields-hosted' ], host: true } );
+    expect( full ).toMatch( /var\(--wplus-form-field-line, rgba\(var\(--wplus-color-border-strong\), 1\)\)/ );
+    expect( full ).toMatch( /\.wplus-form-field__label:not\(#\\9 ?\) \{/ );
+    expect( hosted ).not.toMatch( /--wplus-color-/ );
+    expect( hosted ).not.toMatch( /:not\(#/ );
+    expect( hosted ).toMatch( /\.wplus-form-field__box \{[^}]*border: 1\.5px solid var\(--wplus-form-field-line\);/ );
+    const selectors = ( css: string ) => ( css.match( /^[^\s@:{}][^{]*\{/gm ) ?? [] ).map( ( s ) => s.replace( /:not\(#\\9 ?\)/g, '' ).trim() );
+    expect( selectors( hosted ) ).toEqual( selectors( full ).filter( ( s ) => s.startsWith( '.' ) ) );
+    expect( hosted.length ).toBeLessThan( full.length * 0.8 );
 }, 60_000 );
 
 it( 'compiles only the rules and tokens of the parts an app\'s code draws', async () => {

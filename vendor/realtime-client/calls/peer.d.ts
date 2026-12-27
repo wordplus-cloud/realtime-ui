@@ -1,5 +1,5 @@
 import { RemoteMediaTrack } from "./remote-track.js";
-import { CodecCaps, CodecDirection, IceServer, P2PConnection, P2PSource, P2PStats, PeerPulse, PulseBody, SignalBody, ViewHint } from "./types.js";
+import { CodecCaps, CodecDirection, IceServer, P2PConnection, P2PSource, P2PStats, PeerPulse, PulseBody, RelayLimits, SignalBody, ViewHint } from "./types.js";
 import { type QualityHealth, type QualityReading } from "./quality.js";
 export interface PeerOptions {
     polite: boolean;
@@ -9,6 +9,7 @@ export interface PeerOptions {
     onTrack: (source: P2PSource, track: RemoteMediaTrack | null) => void;
     onConnection: (state: P2PConnection) => void;
     onStats: (stats: P2PStats) => void;
+    onUploadJam?: (jammed: boolean) => void;
     onFailed: (reason: string) => void;
     refreshIceServers: () => Promise<IceServer[]>;
     signalRoundTrip?: () => number;
@@ -38,6 +39,9 @@ export declare class P2PPeer {
     private ignoreOffer;
     private restartPending;
     private restartPendingAt;
+    private waitingOffer;
+    private offersPlain;
+    private towardsFirefox;
     private answerRecoveries;
     private restartCount;
     private restartsTotal;
@@ -77,8 +81,21 @@ export declare class P2PPeer {
     private failed;
     private readonly refreshWatch;
     private lastOutbound;
+    private lastOutboundAt;
+    private cameraRate;
+    private smallShare;
+    private sharePreviewAt;
+    private shareClearAt;
+    private shareFitsAt;
+    private shareRetryWait;
+    private shareLiftedAt;
+    private cameraScale;
     private readonly micCeiling;
+    private readonly pictureSize;
+    private pictureShrink;
+    private pictureShrunkFrom;
     private readonly audioShapeRefused;
+    private readonly videoShapeRefused;
     private expectedVideo;
     private readonly receiveHold;
     private holdApplied;
@@ -100,10 +117,17 @@ export declare class P2PPeer {
     private peerCaps;
     private ownCaps;
     private readonly quality;
+    private readonly uploadJam;
+    private shownVideo;
     private expectedAudio;
     connection: P2PConnection;
     stats: P2PStats;
     private relayed;
+    private relayLimits;
+    private uploadProbe;
+    private widePasses;
+    private uploadPair?;
+    private raising;
     private readonly refusedCodecs;
     constructor(options: PeerOptions);
     private onSignalingStateChange;
@@ -120,6 +144,7 @@ export declare class P2PPeer {
     setPeerPulse(pulse: PeerPulse | null): void;
     pulseBody(): PulseBody;
     setExpectedVideo(sources: Set<P2PSource>): void;
+    setShownVideo(sources: Set<P2PSource>): void;
     setExpectedAudio(sources: Set<P2PSource>): void;
     qualityReading(health?: QualityHealth): QualityReading | undefined;
     redState(): {
@@ -134,6 +159,7 @@ export declare class P2PPeer {
     private nextFreeSource;
     private adoptOfferedSections;
     setWanted(view: ViewHint): void;
+    setRelayLimits(limits: RelayLimits | null): void;
     setScreenDegradation(preference: RTCDegradationPreference): void;
     setPeerCaps(caps: CodecCaps): void;
     setOwnCaps(caps: CodecCaps): void;
@@ -142,6 +168,10 @@ export declare class P2PPeer {
     private applyAudioShape;
     private midMap;
     private negotiate;
+    private get offerOut();
+    private offersUnapplied;
+    private offerUnapplied;
+    private applyWaitingOffer;
     handleSignal(body: SignalBody): Promise<void>;
     private processSignal;
     private refreshSource;
@@ -151,7 +181,9 @@ export declare class P2PPeer {
     private decidePrivateCandidates;
     private flushCandidates;
     private onIceCandidate;
-    private withStereoScreenAudio;
+    private reviewUpload;
+    private raiseUpload;
+    private withOwnMarks;
     private outgoing;
     private incoming;
     private applyRemoteMids;
@@ -186,7 +218,14 @@ export declare class P2PPeer {
     private reviewCodecs;
     private noteStarved;
     private onCodecBroken;
+    private interruptSending;
+    private interruptShare;
+    private screenSending;
     private reviewMicCeiling;
+    private cameraFlow;
+    private startScreenSmall;
+    private reviewShareSize;
+    private reviewPictureSize;
     private collectStats;
     private sourceOfInboundTrack;
     private reviewVideoSources;

@@ -1,9 +1,9 @@
 /**
- * A product's room and its node's settings (better-messages-server infra/CLIENT-CONFIG.md; @wordplus/rtc-client 1.0.23's
+ * A product's room and its node's settings (@wordplus/rtc-client 1.0.23's
  * Room.meshSettings and RoomEvent.MeshSettingsChanged): the settings it holds, the policy its camera and screen go by,
  * and the live keys a product applies to what it receives. A camera's ceilings (camera.capHeight, capFps, capKbps) and
- * whether a camera in one SVC stream sends only the sizes its viewers ask for (camera.svcTrim, rtc-client 1.0.24;
- * better-messages-server infra/SVC-TRIM.md) are the room client's own, applied to every camera it publishes; the rest
+ * whether a camera in one SVC stream sends only the sizes its viewers ask for (camera.svcTrim, rtc-client 1.0.24)
+ * are the room client's own, applied to every camera it publishes; the rest
  * are the product's, each where it is used (room-publish.ts, camera-check.ts, encoder-watch.ts, lip-sync.ts).
  */
 import { type CallSettings, type CodecPolicy } from "./room-publish.js";

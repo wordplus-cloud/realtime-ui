@@ -224,6 +224,34 @@ describe( 'the SDK\'s calls on Better Messages\' screens', () => {
         expect( container.querySelector( '.wplus-group-call-videos-grid' ) ).not.toBeNull();
     } );
 
+    it.each( [
+        [ 'both on', { camera: true, microphone: true }, [ 'audio video' ] ],
+        [ 'the camera off', { camera: false, microphone: true }, [ 'audio' ] ],
+        [ 'the microphone off', { camera: true, microphone: false }, [ 'video' ] ],
+        [ 'both off', { camera: false, microphone: false }, [] ],
+    ] )( 'a call that becomes a group call goes on with its devices as they were: %s', async ( _title, on, asks ) => {
+        // Both people were in the group call with everything off, in the middle of what they said (2026-12-27).
+        const calls = fakeCalls();
+        const live = { stop: vi.fn() } as unknown as MediaStreamTrack;
+        const placed = Object.assign( fakeCall( { state: 'connected' } ), { camera: on.camera ? live : null, microphone: on.microphone ? live : null } );
+        calls.start.mockResolvedValue( placed );
+        const controller = new CallsController( calls );
+        const { container } = render( <CallsApp controller={ controller } /> );
+        await act( async () => controller.place( 'support:34:42', 34, 'video', { name: 'Ann' } ) );
+        vi.mocked( navigator.mediaDevices.getUserMedia ).mockClear();
+
+        const group = Object.assign( new Emitter(), { state: 'connected', people: () => [], setTrack: vi.fn( async () => {} ), leave: vi.fn(), add: vi.fn() } );
+        await act( async () => placed.fire( 'group', group as unknown as SdkGroupCall ) );
+        await act( async () => {} );
+
+        const asked = vi.mocked( navigator.mediaDevices.getUserMedia ).mock.calls.map( ( [ what ] ) => Object.keys( what! ).sort().join( ' ' ) );
+        expect( asked ).toEqual( asks );
+        expect( group.setTrack.mock.calls.filter( ( [ , track ]: any[] ) => track ).map( ( [ source ]: any[] ) => source ).sort() )
+            .toEqual( [ ...( on.camera ? [ 'camera' ] : [] ), ...( on.microphone ? [ 'microphone' ] : [] ) ] );
+        // The offer to turn a device on is for a join with nothing on.
+        expect( container.querySelectorAll( '.wplus-call-join-prompt' ) ).toHaveLength( asks.length ? 0 : 1 );
+    } );
+
     it( 'lets someone who only listens listen, then speak once the app server lets them, from the first click', async () => {
         // A class: the rule answers { publish: false } for a student until the teacher permits them (an SDK review, 2026-10-14).
         const calls = fakeCalls();

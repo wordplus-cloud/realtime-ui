@@ -1,38 +1,8 @@
-/**
- * A product's connection to the realtime server that moves make before break:
- * when the server sends `migrate`, it opens a socket to the node named, waits
- * until that socket is ready to take over (connected, and for Easy Stream its
- * `hello`), switches to it, and only then closes the old one. The product
- * never drops to zero sockets and misses nothing, so it needs no catch-up.
- * The handshake says which protocol it speaks (`rt`).
- *
- * - `direct`: the server offers a node to a socket that came in through the
- *   realtime server itself (the load balancer). The node is kept at once with
- *   one other node of the offer's, so the next page load connects to it
- *   directly even if this one closes before it moves. No offer is taken while
- *   direct connections are paused.
- * - `drain`, `drain_retry` and `direct_off`: to the node named, else the
- *   realtime server itself, paused or not.
- *
- * Every socket it makes is the product's to listen on (`attach`), and an event
- * counts only while its socket is the current one (`isCurrent`): a move's new
- * socket hears the room before it takes over, and the old one after.
- *
- * The node cache (node-cache.ts) is the one every product shares on a page: by
- * default localStorage under STORE_KEY, for the realtime server it came from.
- * A node that fails a connect is passed over for the next cached node, then
- * the realtime server itself. A move to an offered node that fails while the
- * old socket is on the realtime server pauses direct connections for an hour,
- * and so does a site's CSP that blocks a node, at once.
- */
 import { io as socketIo } from 'socket.io-client';
 import { pendingReplies, REPLY_WAIT_MS, REPLY_WAITS } from './direct-socket.js';
 import { NodeCacheKeeper, SERVER_CONNECT_TIMEOUT_MS, connectTimeout, hostOf, localNodeStore, migrateSpread, migrateTarget, pointAt, sameServer, urlOf, } from './node-cache.js';
-/** The connection protocol this client speaks, sent as `rt` in every handshake. */
 export const PROTOCOL = 1;
-/** Where the node cache is kept by default: one key for every product of the page. */
 export const STORE_KEY = 'wordplus-realtime-nodes';
-/** How long a move waits for its new socket to connect, then to be ready to take over. */
 export const MOVE_CONNECT_MS = 10000;
 export const MOVE_READY_MS = 10000;
 export class RealtimeConnection {
@@ -40,7 +10,6 @@ export class RealtimeConnection {
         this.options = options;
         this.nodes = new NodeCacheKeeper();
         this.timers = new Set();
-        /** A move's new socket, until it takes over; a `migrate` it hears meanwhile waits for that. */
         this.moving = null;
         this.deferred = null;
         this.failMove = null;
@@ -52,12 +21,10 @@ export class RealtimeConnection {
         this.storeReadsAtOnce = !store || !!store.readNow;
         if (store)
             this.nodes.setStore(store);
-        // The first cached node, unless direct connections are paused, else the realtime server itself.
         const url = this.nodes.first(options.server);
         this.socket = this.open(url, connectTimeout(url, options.server), true);
         this.watchCsp();
     }
-    /** Closes the connection and any move under way. */
     close() {
         this.closed = true;
         for (const timer of this.timers)
@@ -69,7 +36,6 @@ export class RealtimeConnection {
         this.socket.close();
         this.stopWatchingCsp?.();
     }
-    /** The nodes kept for the next connections, best first: none while paused. */
     keptNodes() {
         return this.nodes.fresh(this.options.server);
     }
@@ -79,13 +45,11 @@ export class RealtimeConnection {
             ...this.options.options,
             ...(path ? { path } : {}),
             auth: (cb) => cb({ ...this.options.auth(), rt: PROTOCOL }),
-            // A manager of its own: moving one socket must not move another product's.
             forceNew: true,
             autoConnect: false,
             reconnection: reconnect,
             timeout,
         });
-        // Its manager's URL, which reconnects use, without the namespace, as the server names nodes.
         pointAt(socket, url, server, timeout);
         this.watch(socket);
         this.options.attach(socket, () => !this.closed && socket === this.socket);
@@ -105,12 +69,8 @@ export class RealtimeConnection {
                 return;
             const url = urlOf(socket);
             this.nodes.reached(url, server);
-            // Its reconnects wait as long as any connect to where it is now.
             pointAt(socket, url, server);
         });
-        // A connection that failed: the next cached node, then the realtime server. A refusal by the
-        // server (the product's own handshake, a token run out) leaves the socket inactive, and is
-        // the product's to answer, not a node's failure.
         socket.on('connect_error', () => {
             if (this.closed || socket !== this.socket || !socket.active)
                 return;
@@ -120,15 +80,12 @@ export class RealtimeConnection {
     onMigrate(socket, request) {
         if (this.closed)
             return;
-        // The new socket of a move under way: after it takes over.
         if (socket === this.moving) {
             this.deferred = request;
             return;
         }
         if (socket !== this.socket)
             return;
-        // A direct offer is decided on the stored cache: a pause another tab or product stored holds,
-        // however slow the store's first read.
         if (request?.reason === 'direct' && !this.storeReadsAtOnce) {
             void this.nodes.ready().then(() => this.startMove(socket, request));
             return;
@@ -142,11 +99,9 @@ export class RealtimeConnection {
         const direct = request?.reason === 'direct';
         if (direct && this.nodes.paused(server))
             return;
-        // A direct offer it can't use leaves the socket where it is (migrateTarget).
         const target = migrateTarget(request, server, urlOf(socket));
         if (!target)
             return;
-        // Should this socket drop before its move, it reconnects there too, rather than to a node going away.
         pointAt(socket, target, server);
         if (direct)
             this.nodes.offered(target, server, request?.nodes);
@@ -159,12 +114,9 @@ export class RealtimeConnection {
         if (this.closed || this.moving || this.socket !== from)
             return;
         const direct = request?.reason === 'direct';
-        // A move to an offered node that fails pauses direct connections, so it waits as long as a
-        // connect to the realtime server does: a slow network is not a blocked one.
         const next = this.open(target, direct ? SERVER_CONNECT_TIMEOUT_MS : connectTimeout(target, server), false);
         this.moving = next;
         this.deferred = null;
-        // Asked at once, so nothing the new socket hears after its connect is missed.
         const ready = this.options.ready ? this.options.ready(next) : Promise.resolve(undefined);
         ready.catch(() => { });
         let connected = false;
@@ -172,16 +124,13 @@ export class RealtimeConnection {
             await this.connected(next);
             connected = true;
             const value = await this.within(ready, MOVE_READY_MS, 'not ready');
-            // Closed, or the old socket replaced, meanwhile.
             if (this.closed || this.socket !== from)
                 throw new Error('stopped during the move');
             this.socket = next;
             this.moving = null;
             next.io.reconnection(true);
-            // Its reconnects wait for its node no longer than any connect to a node.
             pointAt(next, target, server);
             this.nodes.remember(target, server, request?.nodes);
-            // Its connect came before it took over, so the handlers skipped it.
             this.nodes.reached(target, server);
             this.options.moved?.(next, value);
             this.retire(from);
@@ -197,10 +146,6 @@ export class RealtimeConnection {
             next.close();
             if (this.closed)
                 return;
-            // Where the old socket reconnects should it drop: the realtime server, which it reached
-            // before, rather than a target it could not; after a drain's target, the drain's next node.
-            // A direct offer's node that doesn't connect while the server answers pauses direct
-            // connections. One that connected but never got ready is no sign against the node.
             let fallback = server;
             if (!connected && !sameServer(target, server)) {
                 if (!direct)
@@ -214,7 +159,6 @@ export class RealtimeConnection {
                 pointAt(from, fallback, server);
         }
     }
-    /** Resolves when the socket connects; rejects when it fails, the move is called off, or the time is up. */
     connected(socket) {
         return new Promise((resolve, reject) => {
             const done = (error) => {
@@ -255,7 +199,6 @@ export class RealtimeConnection {
             });
         });
     }
-    /** The old socket closes once the replies under way on it are in, three seconds at most. */
     retire(socket) {
         let waits = 0;
         const close = () => {
@@ -274,14 +217,6 @@ export class RealtimeConnection {
         }, ms);
         this.timers.add(timer);
     }
-    /**
-     * A site's CSP that leaves the nodes out of connect-src. Chromium fails the
-     * WebSocket at once; WebKit and Firefox throw from its constructor, which
-     * engine.io-client doesn't hear, and the connect waited out its timeout.
-     * The violation tells at once, and it holds for every page of the site:
-     * direct connections pause, a move to a blocked node is called off, and a
-     * socket connecting to one goes to the realtime server now.
-     */
     watchCsp() {
         const doc = globalThis.document;
         if (!doc || typeof doc.addEventListener !== 'function')
@@ -303,7 +238,6 @@ export class RealtimeConnection {
             const socket = this.socket;
             if (socket.connected || !socket.active)
                 return;
-            // A node this socket is connecting to, or one that failed it moments ago.
             if (blocked !== hostOf(urlOf(socket)) && !this.nodes.failures().some((url) => hostOf(url) === blocked))
                 return;
             this.nodes.pause(server);

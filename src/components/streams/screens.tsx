@@ -8,6 +8,7 @@ import {Icon, type IconName} from "./icons.tsx";
 import {MenuButton, MenuItem} from "./menu.tsx";
 import {pageUrl, usePlayer, useNow} from "./player.tsx";
 import {errorText} from "./words.ts";
+import {useRtmpApp, waitingFor} from "./encoder-app.ts";
 import {ReplayButton} from "./recording.tsx";
 
 // What the stage shows when there is no picture: each moment of a stream has a screen of its own.
@@ -160,7 +161,7 @@ function StudioIdle( props : { state : EasyStreamState, scheduled? : number | nu
             <Screen icon="broadcast" title={ __( 'Your stream has ended', 'wordplus-live-stream' ) }>
                 { ran > 0 && <span className="wplus-live-stream-screen__sub">{ sprintf( _x( 'It ran for %s', 'how long a stream lasted, as 1:02:15', 'wordplus-live-stream' ), clock( ran ) ) }</span> }
                 { next && <NextSession at={ next.at } title={ next.title } /> }
-                <span className="wplus-live-stream-screen__sub">{ __( 'To go live again, turn on your camera or stream from OBS, below.', 'wordplus-live-stream' ) }</span>
+                <span className="wplus-live-stream-screen__sub">{ __( 'To go live again, turn on your camera or stream from OBS or another app, below.', 'wordplus-live-stream' ) }</span>
             </Screen>
         );
     }
@@ -168,7 +169,7 @@ function StudioIdle( props : { state : EasyStreamState, scheduled? : number | nu
     return (
         <Screen icon="broadcast" title={ __( 'Ready when you are', 'wordplus-live-stream' ) }>
             { at !== null && <span className="wplus-live-stream-screen__sub">{ sprintf( _x( 'Planned for %s', 'a date and time', 'wordplus-live-stream' ), dateTime( at ) ) }</span> }
-            <span className="wplus-live-stream-screen__sub">{ __( 'Turn on your camera, or stream from OBS, below. Only you see the preview until you go live.', 'wordplus-live-stream' ) }</span>
+            <span className="wplus-live-stream-screen__sub">{ __( 'Turn on your camera, or stream from OBS or another app, below. Only you see the preview until you go live.', 'wordplus-live-stream' ) }</span>
         </Screen>
     );
 }
@@ -230,6 +231,11 @@ function Failed( props : { error : string | null } ){
     );
 }
 
+// A host's encoder whose picture has not come, by what they stream with.
+function WaitingForEncoder( props : { state : EasyStreamState } ){
+    return <Screen busy title={ waitingFor( useRtmpApp( props.state ), props.state.encoder?.coming ) } />;
+}
+
 // The screen for the moment, or null when the picture is there to show. `studio`: the host's own view, which says
 // what to do next before going live and after a stream.
 export function screenFor( state : EasyStreamState, scheduled? : number | null, studio = false ) : ReactNode | null {
@@ -246,7 +252,7 @@ export function screenFor( state : EasyStreamState, scheduled? : number | null, 
 
     // A host streaming from OBS whose picture hasn't come: before going live, while live, or setting up the
     // next stream after one ended.
-    if( state.you?.role === 'host' && state.encoder ) return <Screen busy title={ __( 'Waiting for OBS…', 'wordplus-live-stream' ) } />;
+    if( state.you?.role === 'host' && state.encoder ) return <WaitingForEncoder state={ state } />;
 
     if( studio && state.you?.role === 'host' && ! live ) return <StudioIdle state={ state } scheduled={ scheduled } />;
 

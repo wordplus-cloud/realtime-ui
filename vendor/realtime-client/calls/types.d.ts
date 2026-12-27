@@ -56,6 +56,9 @@ export type SignalBody = {
 } | {
     kind: 'reacquire';
     source: 'microphone' | 'camera';
+} | {
+    kind: 'data';
+    payload: string;
 };
 export interface SealedSignal {
     sealed: 1;
@@ -73,6 +76,10 @@ export interface SfuHandoff {
     token: string;
     room: string;
     server?: string;
+}
+export interface RelayLimits {
+    camera?: number;
+    screen?: number;
 }
 export interface JoinAck {
     ok: boolean;
@@ -93,6 +100,7 @@ export interface JoinAck {
     };
     replay?: SignalEnvelope[];
     sfu?: SfuHandoff;
+    relay_limits?: RelayLimits;
 }
 export interface SignalAck {
     ok: boolean;
@@ -150,6 +158,7 @@ export interface PulseAck {
     peer?: PeerPulse | null;
     sfu?: SfuHandoff;
     qms?: number;
+    relay_limits?: RelayLimits;
 }
 export interface ServerMessage {
     op: 'ready' | 'signal' | 'peer_lost' | 'peer_back' | 'fallback' | 'ended';

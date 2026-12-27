@@ -8,7 +8,7 @@ const ALL = { ...CHAT_ICONS, ...CALL_ICONS, ...MESSENGER_ICONS } as Record<strin
 
 it( 'holds every glyph of the three sets through the package\'s Icon', () => {
     const names = Object.keys( ALL );
-    expect( names.length ).toBe( 125 );
+    expect( names.length ).toBe( 129 );
     expect( names.filter( ( name ) => ! isRegistryIcon( name ) ) ).toEqual( [] );
     expect( names.filter( ( name ) => iconPathD( name as IconName ) !== ALL[ name ].replace( /(^|\|)\*/g, '$1' ).split( '|' ).map( ( part, i, parts ) => ( parts.length > 1 ? part.replace( /^m/, 'M0 0m' ) : part ) ).join( ' ' ) ) ).toEqual( [] );
 } );

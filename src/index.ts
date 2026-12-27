@@ -6,7 +6,7 @@
 
 // What the screens ask of the app they are in.
 export { configureUi, host, setUiUsers, uiUser } from "./host.ts";
-export type { UiHost, UiUser, UiConfirm, UserAvatarProps, UserNameProps, SharedPart, HostBackground, NoiseDefault } from "./host.ts";
+export type { UiHost, UiUser, UiConfirm, UserAvatarProps, UserNameProps, UiEmojiProps, SharedPart, HostBackground, NoiseDefault } from "./host.ts";
 export { __, _x, _n, _nx, sprintf, applyFilters } from "./inc/globals.ts";
 export { plainName, plainLabel, escapeHtml, decodeEntities } from "./inc/names.ts";
 export { markup } from "./inc/markup.tsx";
@@ -45,8 +45,13 @@ export type {
 } from "./components/chat/message-parts.tsx";
 export { ComposerRow } from "./components/chat/composer-row.tsx";
 export type { ComposerRowProps } from "./components/chat/composer-row.tsx";
+export { SendButton } from "./components/chat/send-button.tsx";
+export type { SendButtonProps, SendOption, SendOptions } from "./components/chat/send-button.tsx";
 export { ReactionPills, ReactionPill, ReactionPicker, decodeReaction, encodeReaction } from "./components/chat/reactions.tsx";
 export type { ReactionEntry, ReactionPillProps, ReactionPickerProps } from "./components/chat/reactions.tsx";
+// The fields of a form (the chat entry's own): a line, a paragraph, a choice, checkboxes, a box to agree to, files.
+export { TextField, ParagraphField, ChoiceField, CheckboxesField, ConsentField, FilesField } from "./components/chat/form-fields.tsx";
+export type { FormFieldBase, FormOption, TextFieldProps, ParagraphFieldProps, ChoiceFieldProps, CheckboxesFieldProps, ConsentFieldProps, FilesFieldProps } from "./components/chat/form-fields.tsx";
 export {
     VIEWPORT_EDGE, viewportSize, clampToViewport, createFixedProbe, fixedOrigin, liveAnchorRect, availableWidth,
 } from "./primitives/viewport.ts";
@@ -95,6 +100,8 @@ export type { JamTip } from "./components/parts/jam-tip.tsx";
 export { default as UserAvatar, FallbackAvatar } from "./components/users/user-avatar.tsx";
 export { default as UserName, FallbackName } from "./components/users/user-name.tsx";
 export { default as useStateRef } from "./inc/hooks/state-ref.ts";
+// data-empty on a typed field while it holds nothing, for its placeholder in place of :empty (the hook says why).
+export { default as useEmptyMark, isEmptyField } from "./inc/hooks/empty-mark.ts";
 export { default as useHeld, PAUSED_NOTICE_MS } from "./inc/hooks/held.ts";
 export { default as useFlipReorder } from "./utils/use-flip-reorder.ts";
 export {

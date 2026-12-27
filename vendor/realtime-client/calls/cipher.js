@@ -1,16 +1,12 @@
-// The two browsers of a direct call seal every signal they exchange with a
-// key WordPress hands them in the callCreate and joinCall replies; the
-// realtime server relays and stores the sealed bodies without ever holding
-// the key. AES-GCM under SHA-256 of that key, one random nonce per signal.
 const LABEL = 'better-messages-p2p-signal\0';
-function toBase64(bytes) {
+export function toBase64(bytes) {
     let binary = '';
     for (let i = 0; i < bytes.length; i++) {
         binary += String.fromCharCode(bytes[i]);
     }
     return btoa(binary);
 }
-function fromBase64(value) {
+export function fromBase64(value) {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {

@@ -216,8 +216,10 @@ interface Place {
  * stage's edges, and no taller than the side's room (scrolling the rest). Placed again as the stage or the tiles move.
  * `anchor`: what it opens beside, by selectors tried in turn. Escape and a press outside close it, but for one on
  * `keep`, the button that toggles it where that is none of TOGGLES. The dock's More is one too (call-dock.tsx).
+ * `inside`: what the menu opens elsewhere on the page and counts as its own, as the site's emoji picker the
+ * reactions open: a press there is one in the menu.
  */
-export function CallPopover( { stage, anchor, side, align, label, className, close, keep, children }: {
+export function CallPopover( { stage, anchor, side, align, label, className, close, keep, inside, children }: {
     stage: RefObject<HTMLElement | null>,
     anchor: string[],
     side: 'above' | 'below',
@@ -226,6 +228,7 @@ export function CallPopover( { stage, anchor, side, align, label, className, clo
     className: string,
     close: () => void,
     keep?: string,
+    inside?: string,
     children: ReactNode,
 } ) {
     const box = useRef<HTMLDivElement>( null );
@@ -278,16 +281,23 @@ export function CallPopover( { stage, anchor, side, align, label, className, clo
         if ( typeof requestAnimationFrame === 'function' ) frame = requestAnimationFrame( follow );
 
         // Escape closes the menu alone, before the call's own Escape (an expanded call collapses on it, call-view.tsx).
+        // One something else took first is theirs: the site's emoji picker closes on it before the page hears it, and
+        // the menu that opened the picker stays for the next.
         const onKey = ( event: KeyboardEvent ) => {
-            if ( event.key !== 'Escape' ) return;
+            if ( event.key !== 'Escape' || event.defaultPrevented ) return;
             event.stopPropagation();
             closeRef.current();
         };
-        // What was pressed, from the path: in a shadow root (the elements script's) the document is told the root's
-        // host, so a press on a row was outside the menu, which went before the row's click.
+        // What was pressed, from the whole path: in a shadow root (the elements script's, the site's emoji picker's)
+        // the document is told the root's host, and an element's `closest` stops at its root, so a press on a row,
+        // or in the picker the menu opened, was outside the menu, which closed before the press's click.
+        const ours = [ TOGGLES, keep, inside ].filter( Boolean ).join( ', ' );
         const onPress = ( event: PointerEvent ) => {
-            const target = ( event.composedPath?.()[ 0 ] ?? event.target ) as Element | null;
-            if ( ! target || box.current?.contains( target ) || target.closest?.( TOGGLES ) || ( keep && target.closest?.( keep ) ) ) return;
+            const path = event.composedPath?.() ?? [];
+            const target = ( path[ 0 ] ?? event.target ) as Element | null;
+            if ( ! target ) return;
+            const own = ( node: EventTarget ) => node === box.current || ( typeof ( node as Element ).matches === 'function' && ( node as Element ).matches( ours ) );
+            if ( path.length ? path.some( own ) : box.current?.contains( target ) || !! target.closest?.( ours ) ) return;
             closeRef.current();
         };
         document.addEventListener( 'keydown', onKey, true );
@@ -406,7 +416,7 @@ export function RoomPanel( { stage, close }: { stage: RefObject<HTMLElement | nu
     const {
         callInfo, moderate, moderation, participants,
         roomLocked, setRoomLocked,
-        callMode, setCallMode, lowerAllHands, endForEveryone, spotlight, recording,
+        callMode, setCallMode, lowerAllHands, endForEveryone, spotlight, recording, reactions,
     } = useContext<CallContextInterface>( CallContext );
     const recordingLayer = useContext( RecordingLayerContext );
     const [ isPending, run ] = usePendingActions();
@@ -442,6 +452,7 @@ export function RoomPanel( { stage, close }: { stage: RefObject<HTMLElement | nu
     const broadcast = callMode === 'broadcast';
     const handsUp = Array.from( participants.values() ).some( ( p ) => p.handRaised );
     const muteAll = useMuteEveryone();
+    const reactionAct = reactions?.restrictions?.everyone ? 'allow_all_reactions' : 'block_all_reactions';
     const spot = useSpotlightActs();
     const spotlit = spotlitKeys( participants, spotlight );
 
@@ -458,6 +469,12 @@ export function RoomPanel( { stage, close }: { stage: RefObject<HTMLElement | nu
                 label={_x('Mute Everyone', 'Call Moderation', 'bp-better-messages')}
                 note={_x('Microphones stay off until you allow them again. Cameras and screens keep going.', 'Call Moderation', 'bp-better-messages')}
                 onClick={ muteAll.toggle } /> }
+
+        { reactions?.restrictions && moderates( moderation, reactionAct ) &&
+            <ModerationRow icon="reaction" className="wplus-room-block-reactions" checked={ reactions.restrictions.everyone } busy={ isPending( 'reactions' ) }
+                label={_x('Block Reactions for Everyone', 'Call Moderation', 'bp-better-messages')}
+                note={_x('No one can send reactions until you turn this off.', 'Call Moderation', 'bp-better-messages')}
+                onClick={ () => act( 'reactions', () => moderate( { act: reactionAct, type: callInfo.type } ) ) } /> }
 
         { moderates( moderation, roomLocked ? 'unlock_room' : 'lock_room' ) &&
             <ModerationRow icon="lock" className="wplus-room-lock" checked={ roomLocked } busy={ isPending( 'room-lock' ) }
@@ -547,7 +564,7 @@ export function RoomPanel( { stage, close }: { stage: RefObject<HTMLElement | nu
  */
 export function PersonPanel( { stage, tileKey, type, close, from = 'tile' }: { stage: RefObject<HTMLElement | null>, tileKey: string, type: 'audio' | 'video', close: () => void, from?: ModerationPanelFrom } ) {
     const {
-        participants, moderate, moderation, callMode, promoteParticipant, demoteParticipant, lowerHand, spotlight, banFromCalls,
+        participants, moderate, moderation, callMode, promoteParticipant, demoteParticipant, lowerHand, spotlight, banFromCalls, reactions,
     } = useContext<CallContextInterface>( CallContext );
     const participant = participants.get( tileKey );
     const { kickUser, muteUser, unmuteUser, muteMic, unmuteMic, pinUser, unpinUser } = useModerationActs( moderate, type );
@@ -558,8 +575,10 @@ export function PersonPanel( { stage, tileKey, type, close, from = 'tile' }: { s
     const spotlit = spotlitKeys( participants, spotlight );
     const inSpotlight = spotlit.includes( tileKey );
 
+    const blocked = !! participant && !! reactions?.restrictions?.blocked.includes( participant.identity );
+    const reactionAct = blocked ? 'allow_reactions' : 'block_reactions';
     const [ isPending, run ] = usePendingActions(
-        participant ? [ participant.isPinned, inSpotlight, participant.canPublish, participant.micMuted, participant.handRaised ].join( '|' ) : 'gone'
+        participant ? [ participant.isPinned, inSpotlight, participant.canPublish, participant.micMuted, participant.handRaised, blocked ].join( '|' ) : 'gone'
     );
 
     useEffect( () => {
@@ -642,6 +661,15 @@ export function PersonPanel( { stage, tileKey, type, close, from = 'tile' }: { s
             <ModerationRow icon={ pinnedHere ? 'pinOff' : 'pin' } className="wplus-pin-for-me-row" busy={ false }
                 label={ pinnedHere ? _x('Unpin for Me', 'Call Moderation', 'bp-better-messages') : _x('Pin for Me', 'Call Moderation', 'bp-better-messages') }
                 onClick={ () => pins.toggle( tileKey ) } /> }
+
+        { other && reactions?.restrictions && moderates( moderation, reactionAct ) &&
+            <ModerationRow icon="reaction" className="wplus-block-reactions" checked={ blocked } busy={ isPending( 'reactions' ) }
+                label={_x('Block Reactions', 'Call Moderation', 'bp-better-messages')}
+                note={ reactions.restrictions.everyone ? _x('Reactions are also blocked for everyone.', 'Call Moderation', 'bp-better-messages') : undefined }
+                onClick={ () => run( 'reactions', async () => {
+                    try { return await moderate( { act: reactionAct, type, identity } ); }
+                    catch ( e ) { host().showError( e ); return false; }
+                } ) } /> }
 
         {/* A mute holds the microphone off until it is allowed: where it is off already, the row says that, as "Mute
             Microphone" read as if it were on (asked on 2026-11-02: "shown even if user does not have them enabled and

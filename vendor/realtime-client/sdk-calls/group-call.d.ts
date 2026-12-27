@@ -440,8 +440,8 @@ export declare class GroupCall {
      * How a source goes out, as Better Messages' group calls send it (room-publish.ts): a camera in the first codec of
      * the server's policy this browser sends (rtc-client 1.0.8's meshCodecPolicy), by default H.264 where this device
      * encodes it in hardware and VP8 otherwise, with VP8 behind any other for a receiver that decodes none of it, in
-     * three layers at 30 frames (one SVC stream of three in VP9 or AV1); a screen in VP8 by default, whole and at half
-     * its size. A camera encoded in software is scaled to 720 lines first (fitCameraTrack), the track the app handed in
+     * three layers at 30 frames (one SVC stream of three in VP9 or AV1). The share's codec and surface determine its
+     * fallback sizes. A software camera is scaled to 720 lines first (fitCameraTrack), the track the app handed in
      * included.
      */
     private publishOptions;

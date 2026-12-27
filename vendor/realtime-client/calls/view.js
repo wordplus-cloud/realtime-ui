@@ -1,11 +1,5 @@
 import { VIEW_STEPS } from "./types.js";
 const DEFAULT_ASPECT = 9 / 16;
-// An exact wish is rounded UP to an even number of pixels, which is the
-// smallest step an encoder will actually produce. Anything coarser would
-// hand the viewer a picture slightly larger than its box, and the browser
-// would resample it on the way to the screen: the softening this whole
-// path exists to avoid. A window being dragged is settled in the session
-// instead (VIEW_SETTLE_MS), not by rounding it away here.
 const EXACT_STEP = 2;
 export function viewStep(height) {
     if (!(height > 0))
@@ -57,8 +51,6 @@ export class ElementViewTracker {
             return;
         const rect = element.getBoundingClientRect();
         const item = { element, width: rect.width, height: rect.height, intersecting: true, listeners: [] };
-        // The video's own size decides how the box is filled; picture in
-        // picture keeps the element on screen while the tab is away.
         for (const name of ['loadedmetadata', 'resize', 'enterpictureinpicture', 'leavepictureinpicture']) {
             const listener = () => this.changed();
             element.addEventListener(name, listener);
@@ -86,8 +78,6 @@ export class ElementViewTracker {
         if (!this.closed)
             this.changed();
     }
-    // Elements React has already thrown away are still attached from the
-    // layout's point of view; they are dropped here rather than counted.
     stale() {
         const out = [];
         for (const element of this.watched.keys()) {
@@ -96,9 +86,6 @@ export class ElementViewTracker {
         }
         return out;
     }
-    // Height of the largest visible box in device pixels, as a VIEW_STEPS
-    // rung, or rounded up to EXACT_STEP when exact; 0 when nothing shows the
-    // track.
     wantedHeight() {
         let best = 0;
         for (const item of this.watched.values()) {
@@ -121,8 +108,6 @@ export class ElementViewTracker {
         if (element instanceof HTMLVideoElement && element.videoWidth > 0 && element.videoHeight > 0) {
             aspect = element.videoHeight / element.videoWidth;
         }
-        // Contained in its box: the shorter of the box's height and the
-        // height the box's width allows at the video's proportions.
         const shown = Math.min(item.height, item.width * aspect);
         const density = Math.max(1, window.devicePixelRatio || 1);
         return Math.ceil(shown * density);

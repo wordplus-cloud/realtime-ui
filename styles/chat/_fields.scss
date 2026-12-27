@@ -1,0 +1,390 @@
+// The fields of a form (src/components/chat/form-fields.tsx): a line, a paragraph, a choice as pills or rows,
+// checkboxes, a box to agree to, and files on the chat's staging (_attachments.scss draws the files picked and the drop
+// strip). Live Support's form on a page and its pre-chat form draw with them.
+//
+// Their colours are custom properties set on any element around them, each falling back to the kit's tokens, so a form
+// on a page takes the colour of the text around it and a chat its own:
+//   --wplus-form-field-ink       the words of a control           --wplus-form-field-muted   the words under it
+//   --wplus-form-field-line      a control's border               --wplus-form-field-fill    a control's background
+//   --wplus-form-field-soft      the box of files                 --wplus-form-field-accent  what is picked
+//   --wplus-form-field-on-accent the words on it                  --wplus-form-field-bad     what is not taken
+// and their measures: --wplus-form-field-height (46px), --wplus-form-field-radius (10px), --wplus-form-field-size (15px).
+//
+// Each control is the browser's own, so a page with no script posts it: radios and checkboxes stay in the layout, out
+// of sight under their pill or box, which shows their focus. A theme's rules for `input` and `label` lose to these
+// (:not(#\9)), as a page's own reach a form drawn in it.
+//
+// A host that sets every --wplus-form-field-… colour itself, in a shadow root no page's rules reach (Live Support's
+// panel), takes chat/fields-hosted instead: the same rules with neither the fallbacks nor the armor.
+
+$form-field-fallbacks: true !default;
+$form-field-armor: unquote(":not(#\\9)") !default;
+
+@function form-field($name, $token) {
+    @if $form-field-fallbacks {
+        @return var(--wplus-form-field-#{$name}, rgba(var(--wplus-color-#{$token}), 1));
+    }
+    @return var(--wplus-form-field-#{$name});
+}
+
+.wplus-form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: form-field(ink, text-primary);
+}
+
+.wplus-form-field__label {
+    &#{$form-field-armor} {
+        display: block;
+        margin: 0;
+        padding: 0;
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.4;
+        color: inherit;
+    }
+}
+
+.wplus-form-field__mark {
+    color: form-field(bad, danger);
+}
+
+.wplus-form-field__optional {
+    font-weight: 400;
+    color: form-field(muted, text-tertiary);
+}
+
+.wplus-form-field__hint {
+    font-size: 13px;
+    line-height: 1.45;
+    color: form-field(muted, text-tertiary);
+
+    &.is-error {
+        color: form-field(bad, danger);
+    }
+}
+
+// ─── A line and a paragraph ────────────────────────────────────────────
+
+.wplus-form-field__control {
+    &#{$form-field-armor} {
+        box-sizing: border-box;
+        width: 100%;
+        height: var(--wplus-form-field-height, 46px);
+        margin: 0;
+        padding: 0 14px;
+        font: inherit;
+        font-size: var(--wplus-form-field-size, 15px);
+        line-height: normal;
+        color: form-field(ink, text-primary);
+        background: form-field(fill, surface);
+        border: 1px solid form-field(line, border-strong);
+        border-radius: var(--wplus-form-field-radius, 10px);
+        box-shadow: none;
+        outline: none;
+        appearance: none;
+    }
+
+    &[type="date"]#{$form-field-armor},
+    &[type="time"]#{$form-field-armor} {
+        appearance: auto;
+    }
+
+    &:focus-visible#{$form-field-armor} {
+        border-color: form-field(accent, accent);
+        box-shadow: 0 0 0 1px form-field(accent, accent);
+    }
+
+    .is-invalid > &#{$form-field-armor},
+    &[aria-invalid="true"]#{$form-field-armor} {
+        border-color: form-field(bad, danger);
+    }
+}
+
+.wplus-form-field__area {
+    &#{$form-field-armor} {
+        height: 110px;
+        min-height: 110px;
+        padding: 12px 14px;
+        line-height: 1.5;
+        resize: vertical;
+    }
+}
+
+// ─── A choice and checkboxes ───────────────────────────────────────────
+
+// The browser's own radio or checkbox, out of sight in the layout, under what draws it.
+.wplus-form-field__input {
+    &#{$form-field-armor} {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        padding: 0;
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+.wplus-form-field__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    &[data-look="rows"] {
+        flex-direction: column;
+    }
+}
+
+.wplus-form-field__option {
+    &#{$form-field-armor} {
+        position: relative;
+        display: inline-flex;
+        margin: 0;
+        font-weight: 400;
+        cursor: pointer;
+    }
+}
+
+// A pill: one short answer, filled in the accent once picked.
+.wplus-form-field__options[data-look="pills"] .wplus-form-field__option-text {
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: inherit;
+    border: 1px solid form-field(line, border-strong);
+    border-radius: 999px;
+}
+
+.wplus-form-field__options[data-look="pills"] .wplus-form-field__input:checked + .wplus-form-field__option-text {
+    color: form-field(on-accent, text-on-accent);
+    background: form-field(accent, accent);
+    border-color: transparent;
+}
+
+// A row: an answer with a line under it, a ring before them, the row ringed in the accent once picked.
+.wplus-form-field__options[data-look="rows"] .wplus-form-field__option {
+    &#{$form-field-armor} {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        min-height: 56px;
+        box-sizing: border-box;
+        padding: 10px 14px;
+        background: form-field(fill, surface);
+        border: 1px solid form-field(line, border-strong);
+        border-radius: 14px;
+    }
+
+    &:has(.wplus-form-field__input:checked)#{$form-field-armor} {
+        border-color: form-field(accent, accent);
+        box-shadow: 0 0 0 1px form-field(accent, accent);
+    }
+}
+
+.wplus-form-field__ring {
+    flex: none;
+    position: relative;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    border: 2px solid form-field(muted, text-tertiary);
+    border-radius: 50%;
+
+    .wplus-form-field__input:checked + & {
+        border-color: form-field(accent, accent);
+    }
+
+    .wplus-form-field__input:checked + &::after {
+        content: "";
+        position: absolute;
+        inset: 3px;
+        border-radius: 50%;
+        background: form-field(accent, accent);
+    }
+}
+
+.wplus-form-field__options[data-look="rows"] .wplus-form-field__option-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: start;
+}
+
+.wplus-form-field__option-hint {
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+}
+
+.wplus-form-field__checks {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+// A box to tick: an answer of checkboxes, or one alone with its words (consent).
+.wplus-form-field__check {
+    &#{$form-field-armor} {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 1.5;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    a {
+        color: inherit;
+        text-decoration: underline;
+    }
+}
+
+.wplus-form-field__box {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    background: form-field(fill, surface);
+    border: 1.5px solid form-field(line, border-strong);
+    border-radius: 5px;
+
+    // The tick takes the colour on the accent, the box keeps the field's: a host whose tokens mix currentColor (a form
+    // on a page, in the colour of its text) still draws the box's border in it.
+    svg {
+        visibility: hidden;
+        color: form-field(on-accent, text-on-accent);
+    }
+
+    .wplus-form-field__input:checked + & {
+        background: form-field(accent, accent);
+        border-color: form-field(accent, accent);
+
+        svg {
+            visibility: visible;
+        }
+    }
+}
+
+.is-invalid .wplus-form-field__box,
+.is-invalid .wplus-form-field__options[data-look="pills"] .wplus-form-field__option-text,
+.is-invalid .wplus-form-field__options[data-look="rows"] .wplus-form-field__option#{$form-field-armor} {
+    border-color: form-field(bad, danger);
+}
+
+// The focus of a radio or a checkbox shows on what draws it.
+.wplus-form-field__input:focus-visible + .wplus-form-field__option-text,
+.wplus-form-field__input:focus-visible + .wplus-form-field__ring,
+.wplus-form-field__input:focus-visible + .wplus-form-field__box {
+    outline: 2px solid form-field(accent, accent);
+    outline-offset: 2px;
+}
+
+// ─── Files ─────────────────────────────────────────────────────────────
+
+// The box to choose files from or drop them on. The drop strip of the chat covers it while files are dragged over.
+.wplus-form-field__drop {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: form-field(soft, border-subtle);
+    border: 1.5px dashed form-field(line, border-strong);
+    border-radius: var(--wplus-form-field-radius, 10px);
+
+    .is-invalid > & {
+        border-color: form-field(bad, danger);
+    }
+
+    .wplus-attachments-dropzone {
+        inset: 0;
+        height: auto;
+        border-color: form-field(accent, accent);
+    }
+}
+
+.wplus-form-field__drop-icon {
+    flex: none;
+    display: block;
+    color: form-field(muted, text-tertiary);
+}
+
+.wplus-form-field__drop-text {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+}
+
+.wplus-form-field__choose {
+    &#{$form-field-armor} {
+        display: inline;
+        margin: 0;
+        font-weight: 600;
+        color: form-field(accent, accent);
+        text-decoration: underline;
+        cursor: pointer;
+    }
+}
+
+// The browser's own file input, in the layout on purpose as the chat's (_attachments.scss): iOS Safari opens no picker
+// for an input that is not. Hidden by its geometry here too, so a form's stylesheet alone needs nothing of the chat's.
+.wplus-form-field__file {
+    &#{$form-field-armor} {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        min-width: 0;
+        min-height: 0;
+        max-width: 1px;
+        max-height: 1px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        opacity: 0;
+        pointer-events: none;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        float: none;
+    }
+}
+
+.wplus-form-field__drop:has(.wplus-form-field__file:focus-visible) .wplus-form-field__choose {
+    outline: 2px solid form-field(accent, accent);
+    outline-offset: 2px;
+}
+
+// The files picked, under the box, as many rows as they take.
+.wplus-form-field > .wplus-staged-files {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wplus-form-field__drop .wplus-attachments-dropzone {
+        animation: none;
+    }
+}

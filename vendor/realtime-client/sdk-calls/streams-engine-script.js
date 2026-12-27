@@ -1,6 +1,4 @@
 let loading = null;
-// The engine under its own name, or an older copy's on the page under the name the screens have now
-// (window.wordplusRealtimeStreams, script-streams.ts), told apart from them by its EasyStreamClient.
 const ready = () => {
     const scope = globalThis;
     if (scope.wordplusRealtimeStreamEngine?.EasyStreamClient)

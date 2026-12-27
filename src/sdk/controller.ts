@@ -47,8 +47,8 @@ export function controllerFor( calls: SdkCalls, options: { add?: boolean } = {} 
 }
 
 /**
- * What a group call turns on as it is joined. A click on its button turns on the microphone, and the camera on a video
- * call. A page that joins by itself (a spot's `join`) turns on only what its `join-with` names.
+ * What a group call turns on as it starts: what a spot's `join-with` names where the page joins by itself (its `join`),
+ * and what the call between two sent where it became this one. When not given, what the call screen's `devicesOnJoin` says.
  */
 export interface JoinMedia {
     microphone: boolean;
@@ -290,9 +290,12 @@ export class CallsController {
     }
 
     private showCall( call: SdkCall, peer: { name: string; avatar?: string } ): void {
-        // Someone was added: the call goes on as a group call in its room, on the same screen.
+        // Someone was added: the call goes on as a group call in its room, on the same screen, with the camera and the
+        // microphone as they were. The call's window closes its devices as it goes, and the group's opens them again: with
+        // no word of them, both people were in it with everything off, in the middle of what they said.
         call.on( 'group', ( group: SdkGroupCall ) => {
-            this.set( { showing: { kind: 'group', group, name: call.name, type: call.type, title: '', ...this.adding( call.name, group ) } } );
+            const media = call.camera === undefined && call.microphone === undefined ? undefined : { microphone: !! call.microphone, camera: !! call.camera };
+            this.set( { showing: { kind: 'group', group, name: call.name, type: call.type, title: '', media, ...this.adding( call.name, group ) } } );
         } );
         this.set( { showing: { kind: 'call', call, peer, ...this.adding( call.name, call ) } } );
     }

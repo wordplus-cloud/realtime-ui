@@ -13,6 +13,7 @@ export const base : EasyStreamState = {
     viewers: 12,
     audience: null,
     usage: null,
+    cost: null,
     slow: 0,
     chat: [],
     hands: [],
@@ -25,12 +26,19 @@ export const base : EasyStreamState = {
     audioBlocked: false,
     devices: { camera: false, microphone: false },
     originalSound: false,
+    musicStereo: true,
+    musicRed: true,
     screenSharing: false,
     canShareScreen: true,
     reactions: [],
     encoder: null,
     quality: 'auto',
     sendQuality: '720p',
+    chosenQuality: '720p',
+    sendDetail: 'standard',
+    allowed: null,
+    gives: null,
+    lowered: null,
     topQuality: '720p',
     connection: 'unknown',
     tally: { peak: 0, messages: 0, reactions: 0 },
@@ -43,14 +51,20 @@ export const base : EasyStreamState = {
     elsewhere: false,
     sentHere: false,
     stalled: false,
+    chunks: false,
+    behind: null,
+    delay: null,
     offline: false,
     test: null,
     testElsewhere: false
 };
 
 export function fakeClient( state : Partial<EasyStreamState> = {} ){
+    // What a host may choose: as a test says, or nothing said, as from an older cloud.
     let current = { ...base, ...state };
     const listeners = new Set<() => void>();
+    let wantedDetail = current.sendDetail;
+    let wantedQuality : '720p' | '1080p' | '1440p' | '2160p' | null = null, way : 'whip' | 'rtmp' = 'whip';
 
     // Changes the state as the client would, outside React's act() (a test wraps what calls it).
     const patch = ( p : Partial<EasyStreamState> ) => {
@@ -72,6 +86,10 @@ export function fakeClient( state : Partial<EasyStreamState> = {} ){
         setMicrophone: vi.fn( async ( on : boolean ) => { patch( { devices: { ...current.devices, microphone: on } } ); } ),
         setScreenShare: vi.fn( async ( on : boolean ) => { patch( { screenSharing: on } ); return on; } ),
         setOriginalSound: vi.fn( async ( on : boolean ) => { patch( { originalSound: on } ); return on; } ),
+        setMusicSound: vi.fn( async ( choice : { stereo? : boolean, red? : boolean } ) => {
+            patch( { musicStereo: choice.stereo ?? current.musicStereo, musicRed: choice.red ?? current.musicRed } );
+            return { stereo: current.musicStereo, red: current.musicRed };
+        } ),
         end: vi.fn( async () => ( { ok: true } ) ),
         // A test stream, as the client runs it in the studio: on with the devices, its chat writable, and over.
         startTest: vi.fn( async () => {
@@ -120,15 +138,40 @@ export function fakeClient( state : Partial<EasyStreamState> = {} ){
         muteGuest: vi.fn( async () => ( { ok: true } ) ),
         useEncoder: vi.fn( async () => ( { ok: true } ) ),
         leaveEncoder: vi.fn(),
+        setDelay: vi.fn( ( delay : number | null ) => { patch( { delay } ); } ),
         setQuality: vi.fn( ( quality : string ) => { current = { ...current, quality: quality as any }; listeners.forEach( ( l ) => l() ); } ),
-        // As the client does: no more than the plan allows.
-        setSendQuality: vi.fn( async ( quality : '720p' | '1080p' ) => {
-            const sent = current.topQuality === '1080p' ? quality : '720p';
-            patch( { sendQuality: sent } );
+        // As the client does: no more than the host may choose, in the detail chosen, and
+        // nothing changed while live, where the stream keeps what it went live with. Where nothing is said of what the
+        // host may choose (`allowed` null): the best quality, in Standard. From OBS (`encoder`) Full HD at most, and from an app
+        // over RTMP what the cloud says (`rtmpMost`).
+        setSendQuality: vi.fn( async ( quality : '720p' | '1080p' | '1440p' | '2160p' ) => {
+            if( current.stream?.state === 'live' ) return current.sendQuality;
+            const order = [ '720p', '1080p', '1440p', '2160p' ];
+            const allowed = current.allowed ?? { quality: current.topQuality, detail: 'standard' };
+            const most = Math.min( order.indexOf( allowed.quality ), current.encoder ? order.indexOf( way === 'rtmp' && current.encoder.rtmpMost || '1080p' ) : order.length );
+            wantedQuality = quality;
+            const chosenQuality = order.indexOf( quality ) <= most ? quality : order[ most ] as typeof quality;
+            // What goes out is what the camera and the screen give at most, where they are known to give less.
+            const sent = current.gives && order.indexOf( current.gives ) < order.indexOf( chosenQuality ) ? current.gives : chosenQuality;
+            patch( { chosenQuality, sendQuality: sent, sendDetail: allowed.detail === 'high' ? wantedDetail : 'standard' } );
+            return sent;
+        } ),
+        setEncoderWay: vi.fn( ( next : 'whip' | 'rtmp' ) => {
+            if( next === way ) return;
+            way = next;
+            if( current.encoder && wantedQuality ) void client.setSendQuality( wantedQuality );
+        } ),
+        setSendDetail: vi.fn( async ( detail : 'standard' | 'high' ) => {
+            if( current.stream?.state === 'live' ) return current.sendDetail;
+            wantedDetail = detail;
+            const sent = current.allowed?.detail === 'high' ? detail : 'standard';
+            patch( { sendDetail: sent } );
             return sent;
         } ),
         startAudio: vi.fn( async () => {} ),
-        retryPicture: vi.fn( () => patch( { tooSlow: false } ) ),
+        // in chunks, as the client does: the picture on its way until it moves
+        retryPicture: vi.fn( () => patch( { tooSlow: false, pictureComing: current.chunks } ) ),
+        backToLive: vi.fn( () => patch( { behind: 1.2 } ) ),
         // No layers known and nothing measured, unless a test says.
         pictureLayers: vi.fn( () => [] as any[] ),
         playbackStats: vi.fn( () => null as any ),

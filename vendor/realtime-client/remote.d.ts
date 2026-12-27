@@ -22,7 +22,11 @@
  *   that hides takes its namespaces off (`suspend`).
  * - A namespace's farewell (`farewell`) stays in the worker with
  *   its link, so it is sent on a shared socket however the client leaves it.
+ * - A page says when it was last used (`activity`), and the worker's clock
+ *   tells the server once no page on the shared socket is (activity.ts). A
+ *   worker from before it ignores the op, and the user is never Away by it.
  */
+import type { ActivityMark } from './activity.js';
 import { type Link, type Listener, type MemberSpec, type PendingSocket, type Sink, type TimedEmitter } from './channel.js';
 import { type ConnectorApi, type Target } from './connector.js';
 /** The port protocol's own version, for a side that one day needs to know the other's. */
@@ -77,7 +81,7 @@ export interface RemoteOptions {
 export declare class RemoteConnector implements ConnectorApi {
     private readonly port;
     private readonly options;
-    readonly version = "1.0.87";
+    readonly version = "1.0.196";
     /** The worker's copy, once it answered. */
     hostVersion: string | null;
     private readonly links;
@@ -141,9 +145,12 @@ declare class RemoteLink implements Link {
         event: string;
         args: unknown[];
     } | null;
+    /** What the page last said of its use, which every attach takes with it too. */
+    mark: ActivityMark | null;
     constructor(conn: RemoteConnector, num: number, target: Target, spec: MemberSpec, sink: Sink);
     get id(): string | undefined;
     attach(): void;
+    activity(mark: ActivityMark): void;
     farewell(event: string | null, args: unknown[]): void;
     emit(event: string, args: unknown[], reply?: Listener): void;
     connect(): void;

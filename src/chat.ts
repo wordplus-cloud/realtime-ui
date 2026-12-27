@@ -7,7 +7,7 @@
 
 // What the screens ask of the app they are in.
 export { configureUi, host, setUiUsers, uiUser } from "./host.ts";
-export type { UiHost, UiUser, UiConfirm, UserAvatarProps, UserNameProps, SharedPart } from "./host.ts";
+export type { UiHost, UiUser, UiConfirm, UserAvatarProps, UserNameProps, UiEmojiProps, SharedPart } from "./host.ts";
 export { __, _x, _n, _nx, sprintf, applyFilters } from "./inc/globals.ts";
 export { plainName, plainLabel, escapeHtml, decodeEntities } from "./inc/names.ts";
 export { markup } from "./inc/markup.tsx";
@@ -38,6 +38,8 @@ export type {
 } from "./components/chat/message-parts.tsx";
 export { ComposerRow } from "./components/chat/composer-row.tsx";
 export type { ComposerRowProps } from "./components/chat/composer-row.tsx";
+export { SendButton } from "./components/chat/send-button.tsx";
+export type { SendButtonProps, SendOption, SendOptions } from "./components/chat/send-button.tsx";
 export { ReactionPills, ReactionPill, ReactionPicker, decodeReaction, encodeReaction } from "./components/chat/reactions.tsx";
 export type { ReactionEntry, ReactionPillProps, ReactionPickerProps } from "./components/chat/reactions.tsx";
 
@@ -47,6 +49,11 @@ export type { ReactionEntry, ReactionPillProps, ReactionPickerProps } from "./co
 export { MessageFiles, StagedFiles, ImageViewer, DropStrip, routeUploader, shownUrl, kindOf as fileKindOf, badgeOf as fileBadgeOf, bytesLabel, UploadError, useStagedFiles, useFileDrop } from "./sdk/chat-files.tsx";
 export type { FileKind, StagedFile, ViewedImage, MessageFilesProps, StagedFilesProps, ImageViewerProps, ChatUploader, StagedFilesOptions, StagedFilesState, FileDrop } from "./sdk/chat-files.tsx";
 export type { ChatFile } from "./sdk/use-chat.ts";
+
+// The fields of a form an app asks a visitor to fill in, the files among them on the staging above (Live Support's forms
+// and its pre-chat form). Each is the browser's own control, so a form of them posts with no script.
+export { TextField, ParagraphField, ChoiceField, CheckboxesField, ConsentField, FilesField } from "./components/chat/form-fields.tsx";
+export type { FormFieldBase, FormOption, TextFieldProps, ParagraphFieldProps, ChoiceFieldProps, CheckboxesFieldProps, ConsentFieldProps, FilesFieldProps } from "./components/chat/form-fields.tsx";
 
 // What they stand on. Icon here draws the chat's glyphs (CHAT_ICONS), and those an app adds with registerIcons(): the
 // root entry's Icon draws every glyph of the registry.
@@ -67,6 +74,8 @@ export {
 } from "./primitives/viewport.ts";
 export type { ViewportSize, ClampedPosition } from "./primitives/viewport.ts";
 export { default as useStateRef } from "./inc/hooks/state-ref.ts";
+// data-empty on a typed field while it holds nothing, for its placeholder in place of :empty (the hook says why).
+export { default as useEmptyMark, isEmptyField } from "./inc/hooks/empty-mark.ts";
 export { isMobile, isFirefox, isSafari, isIOS, isAndroid } from "./inc/functions/browser-info.ts";
 export { formatSize } from "./inc/functions.ts";
 // The tooltips: the WordPlus SDK's floater where the page has one, else the package's own once an app sets it, which

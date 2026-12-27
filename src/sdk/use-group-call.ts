@@ -81,8 +81,8 @@ const showError = ( e: unknown ) => host().showError( e );
  * A group call made with the SDK (`calls.group()`, a call that became one, or a ring into one accepted), as the group
  * video grid and the group audio roster read it: everyone in its room with their pictures and sound and who speaks,
  * this page's own tile, its camera, microphone and screen, and leaving. `close` is called once it is over. `turnOn`: what
- * it turns on as it starts. When not given, nothing where the join offers the devices (CallOptions' devicesOnJoin),
- * else the microphone and on a video call the camera.
+ * it turns on as it starts (JoinMedia). When not given, nothing where the join offers the devices (CallOptions'
+ * devicesOnJoin), else the microphone and on a video call the camera.
  *
  * The room's rules (Broadcast Mode, Lock Room, Mute Everyone), the hands up and the held microphones are the realtime
  * server's, as the client reads them from the room: a host's press asks for a change and the switch moves when the room
@@ -208,8 +208,9 @@ export function useGroupCall(
         if ( group.hands ) onHands( group.hands );
 
         // A listener starts with nothing on: what they may not send, they never ask the browser for. A page that joined by
-        // itself turns on only what it was given, and so does one whose join offers the devices (devicesOnJoin): there
-        // nothing is asked of the browser until the person turns it on. A held microphone is not turned on.
+        // itself turns on only what it was given, and a call that became this one goes on with what it sent. One whose join
+        // offers the devices (devicesOnJoin) asks nothing of the browser until the person turns it on. A held microphone is
+        // not turned on.
         const join = turnOn ?? ( options.devicesOnJoin ? { microphone: false, camera: false } : undefined );
         if ( group.can?.publish !== false ) {
             const microphone = ( join?.microphone ?? true ) && ! group.can?.micHeld;
@@ -543,7 +544,8 @@ export function useGroupCall(
         ...adding,
         iconsReverted: false,
         mutedHint: options.mutedHint,
-        devicesOnJoin: options.devicesOnJoin,
+        // Nothing to offer where a device comes on by itself.
+        devicesOnJoin: options.devicesOnJoin && ! turnOn?.microphone && ! turnOn?.camera,
         // local-media.ts sends the camera and the microphone with the effects chosen.
         effects: true,
     } as CallContextInterface;

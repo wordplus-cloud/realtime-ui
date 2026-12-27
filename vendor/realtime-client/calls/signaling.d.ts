@@ -33,6 +33,7 @@ export declare class P2PSignaling {
         fresh?: boolean;
     }): Promise<JoinAck>;
     signal(generation: number, body: SignalBody | SealedSignal): Promise<SignalAck>;
+    signalNow(generation: number, body: SignalBody | SealedSignal): Promise<SignalAck>;
     sync(lastId: string | null): Promise<SyncAck>;
     iceServers(): Promise<IceAck>;
     alive(): Promise<AliveAck>;

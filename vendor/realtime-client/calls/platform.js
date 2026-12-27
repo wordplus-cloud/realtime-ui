@@ -1,15 +1,3 @@
-/**
- * What the engine needs to know about the browser: the short labels a call
- * record names it by ("Chrome 152", "macOS 26", never the user agent), and
- * which engine it is, since some codecs fail in one engine and not another.
- *
- * The defaults read the user agent themselves. A product that already parses
- * it (Better Messages, with ua-parser-js) hands its own answers to
- * `setCallPlatform()`, so its records read the same as before.
- *
- * `appLabel` is the product and its version ("better-messages 3.2.0"), which only
- * the product knows, as a group call's client names it with `meshApp`.
- */
 function agent() {
     return typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
 }
@@ -57,7 +45,6 @@ export const defaultPlatform = {
             return 'Linux';
         return 'unknown';
     },
-    // Every browser on iOS is WebKit underneath.
     isSafari() {
         const ua = agent();
         return isIOS(ua) || (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|CriOS\/|FxiOS\/|Edg|OPR\/|Android/.test(ua));
@@ -78,10 +65,6 @@ export const platformLabel = () => platform.platformLabel();
 export const isSafari = () => platform.isSafari();
 export const isFirefox = () => platform.isFirefox();
 export const appLabel = () => platform.appLabel();
-// What else a group call's client tells its node of the device and the network
-// on a join (rtc-client's room/utils.ts), for a direct call's report: nothing
-// where the browser won't say.
-/** The kind of device: an iPad's Safari says it is a Mac, and only touch tells. */
 export function deviceKind() {
     const ua = agent();
     if (!ua)
@@ -95,12 +78,10 @@ export function deviceKind() {
         return 'tablet';
     return 'desktop';
 }
-/** The network's type ("wifi", "cellular"), Chromium on Android's alone. */
 export function networkType() {
     const type = typeof navigator !== 'undefined' ? navigator.connection?.type : undefined;
     return type ? String(type).replace(/[^a-z0-9-]/gi, '').slice(0, 16) || undefined : undefined;
 }
-/** Chromium's estimate of the network from the page's own downloads: class, Mbit/s down (10 at most), round trip ms. */
 export function networkEstimate() {
     const c = typeof navigator !== 'undefined' ? navigator.connection : undefined;
     if (!c?.effectiveType)

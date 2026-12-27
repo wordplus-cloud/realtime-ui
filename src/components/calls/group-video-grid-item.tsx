@@ -20,6 +20,9 @@ import { PinForMe, PinsContext, SpotlightLabel } from "./spotlight.tsx";
 import { usePinOffered } from "./layout-choice.tsx";
 import { isMobile } from "../../inc/functions/browser-info.ts";
 import KeptMedia from "./kept-media.tsx";
+import { useFreshHand } from "./fresh-hands.ts";
+import pressable from "./pressable.ts";
+import { TileReaction } from "./reactions.tsx";
 
 const TILE_TAPPED_MS = 4000;
 const CAMERA = { datatype: 'camera' };
@@ -194,6 +197,10 @@ export default memo(function GroupVideoGridItem({ unique_key, participant, width
 
     const moderating = useContext( ModerationPanelContext ).panel === unique_key;
     if( moderating ) innerClass += " wplus-moderating";
+    // A hand that just went up, ringed for the moderator beside its toast (fresh-hands.ts).
+    if( useFreshHand( unique_key ) && participant.handRaised ) innerClass += " wplus-hand-fresh";
+    // A moderator lowers anyone else's hand from its chip.
+    const lowers = adminMode && unique_key !== 'me';
 
     // On a touch screen a tile's pin and ⋯ show for TILE_TAPPED_MS once it is tapped (_touch.scss), a tap on them
     // aside, and go on a second tap.
@@ -205,7 +212,7 @@ export default memo(function GroupVideoGridItem({ unique_key, participant, width
         return () => window.clearTimeout( timer );
     }, [ tapped ] );
     const onTileTap = ( event: React.MouseEvent<HTMLDivElement> ) => {
-        if ( ( event.target as Element ).closest?.( '.wplus-admin-controls' ) ) return;
+        if ( ( event.target as Element ).closest?.( '.wplus-admin-controls, .wplus-tile-marks [role="button"]' ) ) return;
         setTapped( ( was ) => ! was );
     };
     const pinnedHere = useContext( PinsContext ).pinned.has( unique_key );
@@ -298,21 +305,28 @@ export default memo(function GroupVideoGridItem({ unique_key, participant, width
                         </Tooltip> }
                 </span> }
 
-                { ( connectionState === 'connected' && participant.handRaised ) && <span className="wplus-hand-raised-status">
-                    <Tooltip content={ adminMode && unique_key !== 'me' ? _x('Lower Hand', 'Group Video Chat', 'bp-better-messages') : _x('Hand Raised', 'Group Video Chat', 'bp-better-messages') }>
-                        <span className="wplus-hand-raised" onClick={ adminMode && unique_key !== 'me' ? () => run( 'hand', () => lowerHand( participant.identity ) ) : undefined } data-busy={ busy( 'hand' ) } style={ adminMode && unique_key !== 'me' ? { cursor: 'pointer' } : undefined }>
-                            { glyph( 'hand', 'raisehand' ) }
-                        </span>
-                    </Tooltip>
-                </span> }
+                {/* Their last reaction, in the top start corner while it shows (reactions.tsx). */}
+                <TileReaction tileKey={ unique_key } />
 
-                { ( connectionState === 'connected' && viewer ) &&
-                    <span className="wplus-viewer-badge">
-                        <Tooltip content={_x('Viewer', 'Group Video Chat', 'bp-better-messages')}>
-                            <span>{_x('Viewer', 'Group Video Chat', 'bp-better-messages')}</span>
+                {/* "Viewer" and a raised hand in one row in the top end corner, the hand in the corner itself. */}
+                { ( connectionState === 'connected' && ( viewer || participant.handRaised ) ) && <span className="wplus-tile-marks">
+                    { viewer &&
+                        <span className="wplus-viewer-badge">
+                            <Tooltip content={_x('Viewer', 'Group Video Chat', 'bp-better-messages')}>
+                                <span>{_x('Viewer', 'Group Video Chat', 'bp-better-messages')}</span>
+                            </Tooltip>
+                        </span>
+                    }
+
+                    { participant.handRaised && <span className="wplus-hand-raised-status">
+                        <Tooltip content={ lowers ? _x('Lower Hand', 'Group Video Chat', 'bp-better-messages') : _x('Hand Raised', 'Group Video Chat', 'bp-better-messages') }>
+                            <span className="wplus-hand-raised" { ...( lowers ? pressable( () => run( 'hand', () => lowerHand( participant.identity ) ) ) : {} ) }
+                                aria-label={ lowers ? _x('Lower Hand', 'Group Video Chat', 'bp-better-messages') : undefined } data-busy={ busy( 'hand' ) } style={ lowers ? { cursor: 'pointer' } : undefined }>
+                                { glyph( 'hand', 'raisehand' ) }
+                            </span>
                         </Tooltip>
-                    </span>
-                }
+                    </span> }
+                </span> }
 
                 {/* The name on every tile, over a picture too: who is who stays on screen for everyone. A spotlighted
                     tile says so beside it. */}

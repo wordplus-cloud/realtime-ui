@@ -75,9 +75,10 @@ describe( 'the layout the host chose', () => {
         expect( names( container, '.wplus-live-stream-tiles__corner' ) ).toEqual( [ '' ] );
         expect( container.querySelector( '.wplus-live-stream-tile--speaking' ) ).toBeNull();
 
-        // Its microphone off still says so there.
+        // Its microphone off still says so there, and only there: not once more over the screen, two for one person.
         update( { tiles: [ { ...sharing, micMuted: true } ] } );
         expect( container.querySelector( '.wplus-live-stream-tiles__corner [aria-label="Microphone off"]' ) ).toBeTruthy();
+        expect( container.querySelectorAll( '[aria-label="Microphone off"]' ) ).toHaveLength( 1 );
 
         // The host shares the screen only: no empty strip beside it and no corner, and it shows whole.
         update( { tiles: [ { ...sharing, camera: null } ] } );
@@ -86,6 +87,49 @@ describe( 'the layout the host chose', () => {
         expect( container.querySelector( '.wplus-live-stream-tiles--n1' ) ).toBeTruthy();
         expect( container.querySelectorAll( '.wplus-live-stream-tile' ) ).toHaveLength( 1 );
         expect( shown( container, '.wplus-live-stream-tiles--n1' ) ).toEqual( [ 'screen whole' ] );
+
+        // With the microphone off too, the screen says so, as nothing else of theirs shows.
+        update( { tiles: [ { ...sharing, camera: null, micMuted: true } ] } );
+        expect( container.querySelectorAll( '[aria-label="Microphone off"]' ) ).toHaveLength( 1 );
+    } );
+
+    it( 'says once that the microphone of the one sharing a screen is off, where their camera shows, or over the screen without one', () => {
+        const sharing = person( 'u:1', 'Host', { screen: track( 'screen' ), micMuted: true } );
+        const { update, asClient } = watching( { tiles: [ sharing, tiles[1]! ] } );
+        const { container } = render( <EasyStreamApp client={ asClient } /> );
+        const muted = ( where : string ) => container.querySelectorAll( where + ' [aria-label="Microphone off"]' ).length;
+
+        // Their camera beside the screen, with a guest: on the camera's tile, not on the screen.
+        expect( muted( '.wplus-live-stream-tiles__strip' ) ).toBe( 1 );
+        expect( muted( '.wplus-live-stream-tiles__main' ) ).toBe( 0 );
+
+        // No camera: the screen is all of them there is.
+        update( { tiles: [ { ...sharing, camera: null }, tiles[1]! ] } );
+        expect( muted( '.wplus-live-stream-tiles__strip' ) ).toBe( 0 );
+        expect( muted( '.wplus-live-stream-tiles__main' ) ).toBe( 1 );
+    } );
+
+    it( 'says nothing of the microphone over a shared screen that plays a sound of its own, only on its sharer\'s camera', () => {
+        const heard = { ...person( 'u:1', 'Host', { screen: track( 'screen' ), camera: null, micMuted: true } ), screenSound: true };
+        const { update, asClient } = watching( { tiles: [ heard ] } );
+        const { container } = render( <EasyStreamApp client={ asClient } /> );
+        const muted = ( where : string ) => container.querySelectorAll( where + ' [aria-label="Microphone off"]' ).length;
+
+        // The screen alone, then beside a guest: its sound is heard, so nothing over it says there is none.
+        expect( shown( container, '.wplus-live-stream-tiles--n1' ) ).toEqual( [ 'screen whole' ] );
+        expect( muted( '' ) ).toBe( 0 );
+        update( { tiles: [ heard, tiles[1]! ] } );
+        expect( muted( '.wplus-live-stream-tiles__main' ) ).toBe( 0 );
+
+        // Their camera in the corner says it still, the one place.
+        const seen = { ...heard, camera: track( 'u:1' ) };
+        update( { tiles: [ seen ] } );
+        expect( muted( '.wplus-live-stream-tiles__corner' ) ).toBe( 1 );
+        expect( muted( '' ) ).toBe( 1 );
+
+        // The sharing over, their camera alone on the stage says it, as before.
+        update( { tiles: [ { ...seen, screen: null, screenSound: false } ] } );
+        expect( muted( '' ) ).toBe( 1 );
     } );
 
     it( 'puts the sharer\'s camera in the left corner where the site\'s logo takes the right', () => {
@@ -324,6 +368,31 @@ describe( 'the chat\'s moderators and its rules', () => {
         expect( screen.queryByRole( 'list', { name: 'Who is here' } ) ).toBeNull();
     } );
 
+    it( 'lists everyone to a moderator, the chat\'s guests and visitors after the signed-in, moderating only the signed-in', async () => {
+        const { client, asClient } = fakeClient( { you: { ...host, people: true }, stream: live } );
+        client.people.mockResolvedValue( { ok: true, watching: 6, people: [
+            { identity: 'u:1', name: 'Host', avatar: null, role: 'host', kind: 'member' },
+            { identity: 'u:7', name: 'Maya', avatar: null, role: 'viewer', kind: 'member' },
+            { identity: 'a:0f3c9e21d4b7aa10', name: 'Kim', avatar: 'https://site.example/kim.png', role: 'viewer', kind: 'chat_guest' },
+            { identity: 'a:77c1b2e09a3d5f2e', name: 'Guest', avatar: null, role: 'viewer', kind: 'visitor' }
+        ] } );
+        render( <EasyStreamApp client={ asClient } /> );
+
+        await act( async () => { fireEvent.click( screen.getByRole( 'button', { name: 'Who is here' } ) ); } );
+        expect( client.people ).toHaveBeenCalledWith( { everyone: true } );
+        const here = screen.getByRole( 'list', { name: 'Who is here' } );
+        expect( [ ...here.querySelectorAll( '.wplus-live-stream-person__name' ) ].map( ( n ) => n.textContent ) ).toEqual( [ 'Host', 'Maya', 'Kim', 'Visitor 5F2E' ] );
+        expect( within( here ).getAllByText( 'Chat guest' ) ).toHaveLength( 1 );
+        expect( here.querySelector( '.wplus-live-stream-person--visitor' )!.textContent ).toContain( 'Visitor 5F2E' );
+        // Three past the cloud's list, of six watching: "more", not "visitors", as visitors are listed now.
+        expect( screen.getByText( 'and 3 more' ) ).toBeTruthy();
+        expect( screen.queryByText( /visitors/ ) ).toBeNull();
+        // Someone anonymous is someone new at their next visit: no ban or timeout that would not hold.
+        expect( screen.getByLabelText( 'Moderate Maya' ) ).toBeTruthy();
+        expect( screen.queryByLabelText( 'Moderate Kim' ) ).toBeNull();
+        expect( screen.queryByLabelText( 'Moderate Guest' ) ).toBeNull();
+    } );
+
     it( 'shows who is here to everyone where the stream says so, without moderating, and to nobody else', async () => {
         const { client, asClient } = fakeClient( { you: { ...viewer, people: true }, stream: live } );
         client.people.mockResolvedValue( { ok: true, watching: 1, people: [ { identity: 'u:7', name: 'Maya', avatar: null, role: 'viewer' } ] } );
@@ -332,6 +401,8 @@ describe( 'the chat\'s moderators and its rules', () => {
         expect( screen.getByRole( 'list', { name: 'Who is here' } ).textContent ).toContain( 'Maya' );
         expect( screen.queryByLabelText( 'Moderate Maya' ) ).toBeNull();
         expect( client.bans ).not.toHaveBeenCalled();
+        // Only a moderator asks for the anonymous too.
+        expect( client.people ).toHaveBeenCalledWith( { everyone: false } );
         shown.unmount();
 
         render( <EasyStreamApp client={ fakeClient( { you: { ...viewer, people: false }, stream: live } ).asClient } /> );

@@ -3,28 +3,14 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 const add = (a, b) => a === undefined ? b : b === undefined ? a : a + b;
 const round1 = (v) => Math.round(v * 10) / 10;
 const word = (v) => typeof v === 'string' && v.trim() ? v.trim() : undefined;
-// How long after this side shows a source again its first frame may still come,
-// ending the gap this side made: the other side starts sending it again and its
-// picture needs a key frame. A frame landing after a reading is the next one's.
 const RESUME_MS = 3000;
-// Encoders that run on the CPU, by the name the browser gives; any other a
-// browser names is a device's. The name decides where there is one and
-// powerEfficientEncoder where there isn't, as a group call's client reads them
-// (rtc-client's meshEncoders.ts).
 const SOFTWARE_ENCODER = /^(libvpx|openh264|libaom|svt|ffmpeg|libx26|dav1d|rav1e|fake)/i;
 function encoderHardware(name, powerEfficient) {
     if (name)
         return !SOFTWARE_ENCODER.test(name);
     return typeof powerEfficient === 'boolean' ? powerEfficient : undefined;
 }
-// A stats entry's codec by its short name: `video/H264` as "h264".
 const codecWord = (entry) => word(entry?.mimeType)?.replace(/^(video|audio)\//i, '').toLowerCase();
-/**
- * One stats pass's running totals, by source: each stream this side sends and
- * receives (the mids are the same at both ends, so this side's own map names
- * the other side's streams too), and the selected path. A source with two
- * streams (never, today) adds up.
- */
 export function qualityTotals(report, scope, at = Date.now()) {
     const byId = new Map();
     report.forEach((s) => { if (s && s.id)
@@ -89,7 +75,6 @@ export function qualityTotals(report, scope, at = Date.now()) {
                 jbDelayS: add(prev?.jbDelayS, num(s.jitterBufferDelay)),
                 jbEmitted: add(prev?.jbEmitted, num(s.jitterBufferEmittedCount)),
                 samples: add(prev?.samples, num(s.totalSamplesReceived)),
-                // made up while the other side was silent costs nothing anyone hears
                 concealed: add(prev?.concealed, concealed === undefined ? undefined : concealed - (num(s.silentConcealedSamples) ?? 0)),
                 hw: typeof s.powerEfficientDecoder === 'boolean' ? s.powerEfficientDecoder : prev?.hw,
                 codec: codecWord(s.codecId ? byId.get(s.codecId) : undefined) ?? prev?.codec,
@@ -109,7 +94,6 @@ export function qualityTotals(report, scope, at = Date.now()) {
             transport = s;
         }
     });
-    // The pair in use, not any pair once nominated (pair.ts).
     const selected = selectedPair(report);
     if (selected) {
         const rtt = num(selected.currentRoundTripTime);
@@ -127,16 +111,7 @@ export function qualityTotals(report, scope, at = Date.now()) {
     }
     return totals;
 }
-// What climbed between two totals; undefined where either has none or it went
-// back (a stream that started over).
 const delta = (a, b) => a !== undefined && b !== undefined && b >= a ? b - a : undefined;
-/**
- * What changed between two totals, as a reading's tracks and connection:
- * only the sources in `sending` and `playing` at the end, and only what the
- * browser keeps. `stalls`: how long each sent source's capture gave nothing.
- * `shownAgain`: when this side last started showing each source again after not
- * showing it, whose gap is this side's own and not the call's.
- */
 export function qualityBetween(prev, now, scope, stalls = new Map(), shownAgain = new Map()) {
     const ms = Math.max(0, Math.round(now.at - prev.at));
     const seconds = ms / 1000;
@@ -260,11 +235,6 @@ export function qualityBetween(prev, now, scope, stalls = new Map(), shownAgain 
             let frozen = delta(p.freezeS, n.freezeS);
             const pauses = delta(p.pauses, n.pauses);
             const paused = delta(p.pauseS, n.pauseS);
-            // A gap this side made itself, not showing the source (its tile
-            // hidden, the page in the background, the other side's camera off
-            // until now), isn't the call's: a source shown again since just
-            // before the last reading owns the pauses ending in this one, or
-            // the one freeze its gap came out as when too short for a pause.
             const again = shownAgain.get(source);
             const resumed = again !== undefined && again > prev.at - RESUME_MS;
             let hidden;
@@ -296,9 +266,6 @@ export function qualityBetween(prev, now, scope, stalls = new Map(), shownAgain 
             const decodeS = delta(p.decodeS, n.decodeS);
             if (frames && decodeS !== undefined)
                 t.decodeMs = round1(decodeS * 1000 / frames);
-            // Chrome adds every gap to both sums, a pause's and a freeze's too,
-            // as its very length, so one hidden gap comes out exactly; several,
-            // or one no total tells, leave the spread unsaid this reading.
             let gaps = delta(p.gaps, n.gaps);
             let squared = delta(p.gapsSquared, n.gapsSquared);
             let shown = frames;
@@ -343,8 +310,6 @@ export function qualityBetween(prev, now, scope, stalls = new Map(), shownAgain 
     }
     return reading;
 }
-// What a connection's path did between two totals: sends that failed, checks
-// left unanswered, switches of path.
 export function pathBetween(prev, now) {
     const out = {};
     const failed = delta(prev.path.sendFailed, now.path.sendFailed);
@@ -359,21 +324,13 @@ export function pathBetween(prev, now) {
         out.switched = switched;
     return Object.keys(out).length ? out : undefined;
 }
-/**
- * A peer connection's readings: tick() on every stats pass, reading() when a
- * reading is due. The window runs from the last reading, or from the first
- * pass after the connection came up.
- */
 export class QualityWatch {
     constructor() {
         this.base = null;
         this.latest = null;
         this.scope = null;
-        // each sent video source's capture, as the last pass read it, and how long
-        // in the window it gave no frame while on
         this.produced = new Map();
         this.stalls = new Map();
-        // when this side last started showing each source again after not showing it
         this.shownAgain = new Map();
     }
     tick(report, scope, at = Date.now()) {
@@ -401,8 +358,6 @@ export class QualityWatch {
             }
         }
     }
-    // What changed since the last reading, the window started over; nothing
-    // before a pass has come after the first.
     reading(health) {
         const base = this.base;
         const latest = this.latest;

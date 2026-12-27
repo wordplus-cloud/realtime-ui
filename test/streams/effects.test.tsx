@@ -2,7 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import {EasyStreamApp, EasyStreamParts, configureStreamEffects, preparingText, type Part, type PartOptions, type RoomControls} from "../../src/components/streams/index.ts";
 import {configureUi} from "../../src/host.ts";
-import {EFFECTS_KEY, chooseEffects, forgetEffectsDevice} from "../../src/inc/calls/effects.ts";
+import {EFFECTS_KEY, chooseEffects, effectsChoice, forgetEffectsChoice, forgetEffectsDevice} from "../../src/inc/calls/effects.ts";
 import {resetOwnBackgrounds} from "../../src/inc/calls/own-backgrounds.ts";
 import {byTip, fakeClient} from "./fake.tsx";
 
@@ -190,7 +190,7 @@ describe( 'the studio\'s effects', () => {
         expect( tracks.microphone.getProcessor()?.name ).toBe( 'wordplus-noise-removal' );
 
         // Original sound: the switch says why it is off, and the microphone opened so takes no noise removal.
-        await act( async () => { fireEvent.click( screen.getByRole( 'switch', { name: 'Original sound, for music' } ) ); } );
+        await act( async () => { fireEvent.click( screen.getByRole( 'radio', { name: /^Music/ } ) ); } );
         expect( client.setOriginalSound ).toHaveBeenLastCalledWith( true );
         const fresh = { camera: tracks.camera, microphone: { ...tracks.microphone, setProcessor: vi.fn() } };
         ( client as Record<string, unknown> ).deviceTrack = vi.fn( ( kind : 'camera' | 'microphone' ) => fresh[ kind ] );
@@ -199,6 +199,33 @@ describe( 'the studio\'s effects', () => {
         expect( ( screen.getByRole( 'switch', { name: 'AI noise removal' } ) as HTMLInputElement ).disabled ).toBe( true );
         expect( screen.getByText( 'Off while original sound is on, which sends the microphone as it hears.' ) ).toBeTruthy();
         expect( fresh.microphone.setProcessor ).not.toHaveBeenCalled();
+    } );
+
+    it( 'leaves AI noise removal off for a host who never chose it, where the app turns it on in calls', async () => {
+        window.localStorage.removeItem( EFFECTS_KEY );
+        forgetEffectsChoice();
+        offer();
+        configureUi( { noiseDefault: () => 'auto' } );
+        try {
+            expect( effectsChoice() ).toMatchObject( { noise: true, noiseAuto: true } );
+            const { asClient, tracks } = studioClient( { you: host, devices: { camera: true, microphone: true } } );
+            render( <EasyStreamApp client={ asClient } /> );
+            await flush();
+
+            const noise = screen.getByRole( 'switch', { name: 'AI noise removal' } ) as HTMLInputElement;
+            expect( noise.checked ).toBe( false );
+            expect( engines.noise ).not.toHaveBeenCalled();
+            expect( tracks.microphone.getProcessor() ).toBeUndefined();
+
+            // Turned on by the host: their own choice, which the stream follows.
+            await act( async () => { fireEvent.click( noise ); } );
+            await flush();
+            expect( noise.checked ).toBe( true );
+            expect( tracks.microphone.getProcessor()?.name ).toBe( 'wordplus-noise-removal' );
+        } finally {
+            configureUi( { noiseDefault: () => 'off' } );
+            forgetEffectsChoice();
+        }
     } );
 
     it( 'goes live once the effect chosen is on, so the stream goes out with it from its start', async () => {
@@ -340,6 +367,38 @@ describe( 'the studio\'s effects', () => {
         await flush();
         expect( tracks.camera.getProcessor()?.name ).toBe( 'wordplus-camera-effects' );
         expect( screen.getByRole( 'switch', { name: 'AI noise removal' } ) ).toBeTruthy();
+    } );
+
+    it( 'turns AI noise removal on and off from the menu of Sound while live, in Voice alone', async () => {
+        offer();
+        const { asClient, tracks, update } = studioClient( { you: host, stream: liveStream, devices: { camera: true, microphone: true }, sentHere: true } );
+        render( <EasyStreamApp client={ asClient } /> );
+        await flush();
+        const menu = () => fireEvent.click( screen.getByLabelText( 'Choose a microphone' ) );
+
+        menu();
+        expect( screen.getByRole( 'menuitemradio', { name: /^Voice/ } ).textContent ).toContain( 'Clear speech, with echo and noise removed by the browser' );
+        const item = screen.getByRole( 'menuitemcheckbox', { name: /^AI noise removal/ } );
+        expect( item.getAttribute( 'aria-checked' ) ).toBe( 'false' );
+        // Under a heading of its own, not as a third choice of Voice or music.
+        expect( screen.getByText( 'Noise' ) ).toBeTruthy();
+        expect( item.textContent ).toContain( 'Typing, fans and other noise taken out' );
+        await act( async () => { fireEvent.click( item ); } );
+        await flush();
+        // On the microphone that goes out, kept as Effects keeps it, and the switch there agrees.
+        expect( tracks.microphone.getProcessor()?.name ).toBe( 'wordplus-noise-removal' );
+        expect( effectsChoice().noise ).toBe( true );
+        menu();
+        expect( screen.getByRole( 'menuitemcheckbox', { name: /^AI noise removal/ } ).getAttribute( 'aria-checked' ) ).toBe( 'true' );
+        await act( async () => { fireEvent.click( screen.getByRole( 'menuitemcheckbox', { name: /^AI noise removal/ } ) ); } );
+        await flush();
+        expect( tracks.microphone.stopProcessor ).toHaveBeenCalled();
+        expect( effectsChoice().noise ).toBe( false );
+
+        // In Music the microphone goes as it hears: nothing to offer.
+        await update( { originalSound: true } );
+        menu();
+        expect( screen.queryByRole( 'menuitemcheckbox', { name: /^AI noise removal/ } ) ).toBeNull();
     } );
 
     it( 'offers nothing for a stream from OBS, which sends its own picture', async () => {

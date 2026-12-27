@@ -34,6 +34,8 @@ export const CHAT_ICONS = {
     chevronR:   "m9 18 6-6-6-6",
     chevronD:   "m6 9 6 6 6-6",
     x:          "M18 6 6 18M6 6l12 12",
+    // Six dots: an option of a poll's form, moved by it.
+    grip:       "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
     bolt:       "M13 2 3 14h9l-1 8 10-12h-9l1-8z",
     image:      "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5zM8.5 11a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
     textFormat: "M4 20h16|m6 16 6-12 6 12|M8 12h8",
@@ -42,6 +44,8 @@ export const CHAT_ICONS = {
     file:       "M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-7-7zM13 2v7h7",
     copy:       "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z|M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
     download:   "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+    // Lucide's upload: the box of files of a form (FilesField).
+    upload:     "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4|m17 8-5-5-5 5|M12 3v12",
     reaction:   "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM8 14.5s1.5 2.5 4 2.5 4-2.5 4-2.5M9 10h.01M15 10h.01",
     alert:          "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M12 8v4|M12 16h.01",
 } as const;

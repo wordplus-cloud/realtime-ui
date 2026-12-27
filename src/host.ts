@@ -46,6 +46,11 @@ export interface UiHost {
     /** A user's name, as the app writes it. */
     Name: ComponentType<UserNameProps>;
     /**
+     * One emoji, as the app draws its own in the set it chose (a call's reactions): as large as the text around it, 1em
+     * square. Left out, the page's shared set draws it (`window.wordplusEmoji`, the WordPlus SDK's), or the device.
+     */
+    Emoji?: ComponentType<UiEmojiProps>;
+    /**
      * A display name as markup the screens may render. Better Messages keeps a site's badges through its allowlist;
      * by default the name is plain text, escaped, so no name a user typed becomes an element.
      */
@@ -147,6 +152,11 @@ export interface UserNameProps {
     fallback?: string;
     link?: boolean;
     fromThread?: unknown;
+}
+
+export interface UiEmojiProps {
+    /** The emoji itself, '👍'. */
+    emoji: string;
 }
 
 /** A user's name and picture, as the defaults draw them. */

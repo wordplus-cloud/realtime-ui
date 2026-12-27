@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import type {EasyStreamState, Tile} from "@wordplus/realtime-client/streams";
 import {EasyStreamParts, type Part, type PartName, type PartOptions} from "../../src/components/streams/index.ts";
+import type {Appearance} from "../../src/components/streams/appearance.ts";
 import {fakeClient} from "./fake.tsx";
 
 // A stream's parts placed apart on a page: each in its own place, sharing one client, the player's state and the
@@ -10,6 +11,7 @@ import {fakeClient} from "./fake.tsx";
 
 beforeEach( () => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.body.innerHTML = '';
 } );
 afterEach( () => {
@@ -49,11 +51,11 @@ function page( names : PartName[], options : Partial<Record<PartName, PartOption
     return { parts, dialogs, at };
 }
 
-const show = ( state : Partial<EasyStreamState>, names : PartName[], extra : { options? : Partial<Record<PartName, PartOptions>>, studioUrl? : string, connectUrl? : string, chat? : boolean, guests? : boolean, room? : string, before? : ( client : ReturnType<typeof fakeClient>['client'] ) => void } = {} ) => {
+const show = ( state : Partial<EasyStreamState>, names : PartName[], extra : { options? : Partial<Record<PartName, PartOptions>>, studioUrl? : string, connectUrl? : string, chat? : boolean, guests? : boolean, room? : string, roomLogin? : boolean, loginUrl? : string, appearance? : Appearance, phone? : boolean, before? : ( client : ReturnType<typeof fakeClient>['client'] ) => void } = {} ) => {
     const fake = fakeClient( state );
     extra.before?.( fake.client );
     const { parts, dialogs, at } = page( names, extra.options );
-    const rendered = render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" studioUrl={ extra.studioUrl } connectUrl={ extra.connectUrl } chat={ extra.chat } guests={ extra.guests } room={ extra.room } manage={ false } /> );
+    const rendered = render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" studioUrl={ extra.studioUrl } connectUrl={ extra.connectUrl } chat={ extra.chat } guests={ extra.guests } room={ extra.room } roomLogin={ extra.roomLogin } loginUrl={ extra.loginUrl } appearance={ extra.appearance } phone={ extra.phone } manage={ false } /> );
     return { ...fake, parts, dialogs, at, rendered };
 };
 
@@ -90,7 +92,9 @@ describe( 'a stream\'s Better Messages chat room', () => {
         layout.querySelector( '.wplus-live-stream-layout__main' )!.append( at( 'player' ), at( 'details' ) );
         layout.querySelector( '.wplus-live-stream-layout__side' )!.append( at( 'chat' ) );
         const fake = fakeClient( live() );
-        render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" room={ ROOM } manage={ false } /> );
+        render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" room={ ROOM } delay={ 10 } manage={ false } /> );
+        // the stream's own delay, told by whichever part plays it
+        expect( fake.client.setDelay ).toHaveBeenCalledWith( 10 );
         const room = at( 'chat' ).querySelector( '.wplus-chat-wrap' );
 
         fireEvent.click( within( at( 'player' ) ).getByLabelText( 'Hide chat' ) );
@@ -134,6 +138,26 @@ describe( 'a stream\'s Better Messages chat room', () => {
         expect( document.body.classList.contains( 'wplus-messages-light' ) ).toBe( true );
         expect( document.body.classList.contains( 'wplus-messages-dark' ) ).toBe( false );
         document.body.className = '';
+    } );
+
+    it( 'asks a visitor the room takes only once logged in to log in, beside the player and in its full screen', async () => {
+        ( document as any ).fullscreenEnabled = true;
+        const { at } = show( live(), [ 'player', 'chat' ], { roomLogin: true, loginUrl: 'https://site.test/login/?redirect_to=x' } );
+
+        const chat = at( 'chat' );
+        expect( chat.querySelector( '.wplus-live-stream-bm-room' ) ).toBeNull();
+        expect( chat.querySelector( 'form, input' ) ).toBeNull();
+        expect( within( chat ).getByText( 'Join the chat' ) ).toBeTruthy();
+        const link = within( chat ).getByRole( 'link', { name: 'Log in to chat' } ) as HTMLAnchorElement;
+        expect( link.href ).toContain( 'https://site.test/login/' );
+
+        const root = at( 'player' ).querySelector( '.wplus-live-stream-theme' )!;
+        ( document as any ).fullscreenElement = root;
+        await act( async () => { document.dispatchEvent( new Event( 'fullscreenchange' ) ); } );
+        expect( within( root as HTMLElement ).getByRole( 'link', { name: 'Log in to chat' } ) ).toBeTruthy();
+
+        delete ( document as any ).fullscreenElement;
+        await act( async () => { document.dispatchEvent( new Event( 'fullscreenchange' ) ); } );
     } );
 
     it( 'has a room of its own in the player\'s full screen where the page shows no chat part', async () => {
@@ -258,6 +282,19 @@ describe( 'the stream in a Better Messages conversation', () => {
         render( <EasyStreamParts client={ hosted.asClient } parts={ second.parts } dialogs={ second.dialogs } scheduled={ Date.now() + 86_400_000 } chat={ false } manage={ false } /> );
         fireEvent.click( within( second.at( 'room-banner' ) ).getByRole( 'button', { name: 'Set up' } ) );
         expect( room.open ).toHaveBeenCalled();
+    } );
+
+    it( 'shows blocked sound as silent in the call settings and starts it from the volume slider', () => {
+        const { at, client, update } = show( live( { you: viewer, tiles: [ hostTile() ], audioBlocked: true } ), [ 'room-stage' ], { chat: false, options: { 'room-stage': { room: fakeRoom( true ) } } } );
+        const dock = at( 'room-stage' ).querySelector( '.wplus-group-call-controls-v2' ) as HTMLElement;
+        fireEvent.click( within( dock ).getByRole( 'button', { name: 'Settings' } ) );
+        const slider = within( dock ).getByLabelText( 'Volume' ) as HTMLInputElement;
+        expect( slider.value ).toBe( '0' );
+        fireEvent.change( slider, { target: { value: '0.35' } } );
+        expect( client.startAudio ).toHaveBeenCalledTimes( 1 );
+        update( { audioBlocked: false } );
+        expect( slider.value ).toBe( '0.35' );
+        expect( within( dock ).getByRole( 'button', { name: 'Mute' } ) ).toBeTruthy();
     } );
 
     it( 'shows a viewer the stream in the call area, with the player\'s controls in the call\'s dock: sound and volume, quality, reactions, full screen and closing', () => {
@@ -526,6 +563,59 @@ describe( 'a stream\'s parts placed apart', () => {
         expect( within( at( 'chat' ) ).getByText( 'Hello there' ) ).toBeTruthy();
     } );
 
+    it( 'on a phone where the site puts the chat over the picture, draws the light chat over a tall player and sets the chat block aside', async () => {
+        ( document as any ).fullscreenEnabled = true;
+        const ON = 'wplus-live-stream-theme--chat-on-picture';
+        // An upright picture, which the chat goes over on a phone held upright (a wide one has it under).
+        const { at } = show( live(), [ 'player', 'chat' ], { appearance: { chat: 'side', chatPhone: 'over', shape: '9:16' }, phone: true } );
+        const player = at( 'player' );
+        const root = player.querySelector( '.wplus-live-stream-part--player' )!;
+
+        // The player's own chat over its picture on the page, the chat block's place unseen, kept on the page.
+        expect( root.className ).toContain( 'wplus-live-stream-theme--phone' );
+        expect( root.className ).toContain( 'wplus-live-stream-theme--phone-over' );
+        expect( root.className ).toContain( ON );
+        expect( within( player ).getByText( 'Hello there' ) ).toBeTruthy();
+        expect( at( 'chat' ).hasAttribute( 'data-wplus-live-stream-chat-hidden' ) ).toBe( true );
+        expect( within( at( 'chat' ) ).getByText( 'Hello there' ), 'kept on the page' ).toBeTruthy();
+
+        // Hide chat gives the player back its own shape, and the chat block stays away.
+        fireEvent.click( within( player ).getByLabelText( 'Hide chat' ) );
+        expect( root.className ).not.toContain( ON );
+        expect( within( player ).queryByText( 'Hello there' ) ).toBeNull();
+        expect( at( 'chat' ).hasAttribute( 'data-wplus-live-stream-chat-hidden' ) ).toBe( true );
+        fireEvent.click( within( player ).getByLabelText( 'Show chat' ) );
+        expect( root.className ).toContain( ON );
+
+        // In its full screen on a phone, over the picture as well.
+        ( document as any ).fullscreenElement = root;
+        await act( async () => { document.dispatchEvent( new Event( 'fullscreenchange' ) ); } );
+        expect( root.className ).toContain( 'wplus-live-stream-theme--full' );
+        expect( root.className ).toContain( ON );
+    } );
+
+    it( 'keeps the chat block in its place on a phone where the site puts the chat under the picture, or the same as elsewhere', () => {
+        for( const chatPhone of [ 'under', 'same' ] as const ){
+            const { at, rendered } = show( live(), [ 'player', 'chat' ], { appearance: { chat: 'over', chatPhone }, phone: true } );
+            const root = at( 'player' ).querySelector( '.wplus-live-stream-part--player' )!;
+            expect( root.className, chatPhone ).not.toContain( 'wplus-live-stream-theme--chat-on-picture' );
+            expect( root.className, chatPhone ).not.toContain( 'wplus-live-stream-theme--phone-over' );
+            expect( at( 'chat' ).hasAttribute( 'data-wplus-live-stream-chat-hidden' ), chatPhone ).toBe( false );
+            expect( within( at( 'chat' ) ).getByText( 'Hello there' ) ).toBeTruthy();
+            rendered.unmount();
+            document.body.innerHTML = '';
+        }
+
+        // Nor anywhere but a phone, and a Better Messages room stays in its own place on the page.
+        for( const extra of [ { phone: false }, { phone: true, room: ROOM } ] ){
+            const { at, rendered } = show( live(), [ 'player', 'chat' ], { appearance: { chatPhone: 'over' }, ...extra } );
+            expect( at( 'player' ).querySelector( '.wplus-live-stream-part--player' )!.className ).not.toContain( 'wplus-live-stream-theme--chat-on-picture' );
+            expect( at( 'chat' ).hasAttribute( 'data-wplus-live-stream-chat-hidden' ) ).toBe( false );
+            rendered.unmount();
+            document.body.innerHTML = '';
+        }
+    } );
+
     it( 'puts a confirmation on the page\'s layer, or in the player while it is full screen', async () => {
         ( document as any ).fullscreenEnabled = true;
         const { at, dialogs, client } = show( live( { you: host, devices: { camera: true, microphone: true }, tiles: [ { ...hostTile( 'u:1.f00dcafe' ), local: true } ] } ), [ 'player', 'studio' ] );
@@ -567,6 +657,238 @@ describe( 'a stream\'s parts placed apart', () => {
         const sized = parts.map( ( p ) => p.name === 'chat' ? { ...p, options: { height: 640 } } : p );
         rendered.rerender( <EasyStreamParts client={ asClient } parts={ sized } dialogs={ dialogs } manage={ false } /> );
         expect( chat().style.height ).toBe( '640px' );
+    } );
+
+    // The Live stream block's ready layout around the parts: the player and the details in its main column, the chat in
+    // the one beside.
+    const laidOut = ( appearance : Appearance, phone? : boolean ) => {
+        const { parts, dialogs, at } = page( [ 'player', 'details', 'chat' ] );
+        document.body.insertAdjacentHTML( 'beforeend', '<div class="wplus-live-stream-layout wplus-live-stream-layout--side"><div class="wplus-live-stream-layout__grid"><div class="wplus-live-stream-layout__main"></div><div class="wplus-live-stream-layout__side"></div></div></div>' );
+        const layout = document.querySelector( '.wplus-live-stream-layout' )!;
+        layout.querySelector( '.wplus-live-stream-layout__main' )!.append( at( 'player' ), at( 'details' ) );
+        layout.querySelector( '.wplus-live-stream-layout__side' )!.append( at( 'chat' ) );
+        const fake = fakeClient( live() );
+        render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" appearance={ appearance } phone={ phone } manage={ false } /> );
+        return { layout, at, joined: () => layout.classList.contains( 'wplus-live-stream-layout--joined' ) };
+    };
+
+    it( 'joins the chat to the player in a ready layout where the site joins them, and not while the chat is hidden', () => {
+        // The ready layout put the chat in a column of its own, apart from the picture, whatever the site chose for it.
+        const { at, joined } = laidOut( { chat: 'attached' } );
+        expect( joined() ).toBe( true );
+
+        fireEvent.click( within( at( 'player' ) ).getByLabelText( 'Hide chat' ) );
+        expect( joined() ).toBe( false );
+        fireEvent.click( within( at( 'player' ) ).getByLabelText( 'Show chat' ) );
+        expect( joined() ).toBe( true );
+    } );
+
+    it( 'keeps a joined layout\'s column of the player out of the way while the chat is hidden, so the picture never blinks', () => {
+        // Its display changed with the chat rebuilt the picture's box, which Safari showed black for a frame.
+        const away = 'wplus-live-stream-layout--joined-away';
+        const { layout, at } = laidOut( { chat: 'attached' } );
+        expect( layout.classList.contains( away ) ).toBe( false );
+        fireEvent.click( within( at( 'player' ) ).getByLabelText( 'Hide chat' ) );
+        expect( layout.classList.contains( away ) ).toBe( true );
+        fireEvent.click( within( at( 'player' ) ).getByLabelText( 'Show chat' ) );
+        expect( layout.classList.contains( away ) ).toBe( false );
+        cleanup();
+        document.body.innerHTML = '';
+
+        // Apart, the column is a column either way; with the details above, it is out of the way either way.
+        for( const appearance of [ { chat: 'side' }, { chat: 'attached', details: 'above' } ] as Appearance[] ){
+            const other = laidOut( appearance );
+            fireEvent.click( within( other.at( 'player' ) ).getByLabelText( 'Hide chat' ) );
+            expect( [ appearance, other.layout.classList.contains( away ) ] ).toEqual( [ appearance, false ] );
+            // shown again for the next, as the player keeps whether it was hidden
+            fireEvent.click( within( other.at( 'player' ) ).getByLabelText( 'Show chat' ) );
+            cleanup();
+            document.body.innerHTML = '';
+        }
+    } );
+
+    it( 'joins them where the site puts the chat over the picture, which is joined off it, and on a phone where the site joins them there', () => {
+        const cases : Array<[ Appearance, boolean | undefined, boolean ]> = [
+            [ { chat: 'over' }, undefined, true ],
+            [ { chat: 'side', chatPhone: 'under' }, true, true ],
+            [ { chat: 'side', chatPhone: 'under' }, false, false ],
+            [ { chat: 'attached', chatPhone: 'over' }, false, true ],
+            // Over an upright picture on a phone: the player's own there, the layout's chat aside.
+            [ { chat: 'attached', chatPhone: 'over', shape: '9:16' }, true, false ],
+            // Over a wide picture on a phone held upright: under it, joined.
+            [ { chat: 'attached', chatPhone: 'over' }, true, true ],
+            [ { chat: 'side' }, undefined, false ],
+            [ { chat: 'below' }, undefined, false ],
+            [ {}, undefined, false ]
+        ];
+        for( const [ appearance, phone, expected ] of cases ){
+            const { joined } = laidOut( appearance, phone );
+            expect( [ appearance, phone, joined() ] ).toEqual( [ appearance, phone, expected ] );
+            cleanup();
+            document.body.innerHTML = '';
+        }
+    } );
+
+    it( 'joins the chat below the player where the site joins it below the stream, and keeps them apart where it keeps them apart', () => {
+        const cases : Array<[ Appearance, boolean ]> = [
+            [ { chat: 'below', chatJoined: true }, true ],
+            [ { chat: 'side', chatJoined: true }, true ],
+            [ { chat: 'side', chatJoined: false }, false ],
+            [ { chat: 'below', chatJoined: false }, false ],
+            // What a site saved before, a place that joined them, joins them as it did.
+            [ { chat: 'attached', chatJoined: false }, true ]
+        ];
+        for( const [ appearance, expected ] of cases ){
+            const { joined } = laidOut( appearance );
+            expect( [ appearance, joined() ] ).toEqual( [ appearance, expected ] );
+            cleanup();
+            document.body.innerHTML = '';
+        }
+    } );
+
+    it( 'puts the details above the player and the chat on a computer, across the layout, and under the player on a phone', () => {
+        const above = 'wplus-live-stream-layout--details-above';
+        const wide = laidOut( { details: 'above' } );
+        expect( wide.layout.classList.contains( above ) ).toBe( true );
+        expect( within( wide.at( 'details' ) ).getByText( 'Friday Q&A' ) ).toBeTruthy();
+        cleanup();
+        document.body.innerHTML = '';
+
+        expect( laidOut( { details: 'above' }, true ).layout.classList.contains( above ) ).toBe( false );
+        cleanup();
+        document.body.innerHTML = '';
+        expect( laidOut( { details: 'below' } ).layout.classList.contains( above ) ).toBe( false );
+    } );
+
+    it( 'puts the details in the player on a computer: the title and the count over the picture, the reactions and sharing in its bar, nothing under it', () => {
+        const { at, layout } = laidOut( { details: 'player' } );
+        const player = within( at( 'player' ) );
+        expect( player.getByText( 'Friday Q&A' ) ).toBeTruthy();
+        expect( player.getByText( '12 watching' ) ).toBeTruthy();
+        expect( player.getByRole( 'button', { name: 'Reactions' } ) ).toBeTruthy();
+        expect( player.getByRole( 'button', { name: 'Share' } ) ).toBeTruthy();
+        // Nothing left in the details' place, which the layout leaves out.
+        expect( at( 'details' ).innerHTML ).toBe( '' );
+        expect( layout.classList.contains( 'wplus-live-stream-layout--details-above' ) ).toBe( false );
+        cleanup();
+        document.body.innerHTML = '';
+
+        // On a phone, under the player as ever, none of it over the picture.
+        const phone = laidOut( { details: 'player' }, true );
+        expect( within( phone.at( 'details' ) ).getByText( 'Friday Q&A' ) ).toBeTruthy();
+        expect( within( phone.at( 'player' ) ).queryByText( 'Friday Q&A' ) ).toBeNull();
+        expect( within( phone.at( 'player' ) ).queryByRole( 'button', { name: 'Share' } ) ).toBeNull();
+    } );
+
+    it( 'leaves under the player what a viewer does on stage, where the details are in the player', () => {
+        const fake = fakeClient( live( { onStage: true } ) );
+        const { parts, dialogs, at } = page( [ 'player', 'details', 'chat' ] );
+        document.body.insertAdjacentHTML( 'beforeend', '<div class="wplus-live-stream-layout wplus-live-stream-layout--side"><div class="wplus-live-stream-layout__grid"><div class="wplus-live-stream-layout__main"></div><div class="wplus-live-stream-layout__side"></div></div></div>' );
+        document.querySelector( '.wplus-live-stream-layout__main' )!.append( at( 'player' ), at( 'details' ) );
+        document.querySelector( '.wplus-live-stream-layout__side' )!.append( at( 'chat' ) );
+        render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" appearance={ { details: 'player' } } guests manage={ false } /> );
+
+        const details = within( at( 'details' ) );
+        expect( details.getByRole( 'button', { name: 'Leave stage' } ) ).toBeTruthy();
+        expect( details.queryByText( 'Friday Q&A' ) ).toBeNull();
+        expect( details.queryByRole( 'group', { name: 'Reactions' } ) ).toBeNull();
+        expect( details.queryByRole( 'button', { name: 'Share' } ) ).toBeNull();
+    } );
+
+    // The player, the details and the chat in a ready layout of the Live stream block, the details under the player.
+    const readyLayout = ( state : Partial<EasyStreamState>, appearance : Appearance, guests = true ) => {
+        const fake = fakeClient( state );
+        const { parts, dialogs, at } = page( [ 'player', 'details', 'chat' ] );
+        document.body.insertAdjacentHTML( 'beforeend', '<div class="wplus-live-stream-layout wplus-live-stream-layout--side"><div class="wplus-live-stream-layout__grid"><div class="wplus-live-stream-layout__main"></div><div class="wplus-live-stream-layout__side"></div></div></div>' );
+        document.querySelector( '.wplus-live-stream-layout__main' )!.append( at( 'player' ), at( 'details' ) );
+        document.querySelector( '.wplus-live-stream-layout__side' )!.append( at( 'chat' ) );
+        render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" appearance={ appearance } guests={ guests } manage={ false } /> );
+        return at;
+    };
+    const ended = { status: 'ready' as const, stream: { id: 's', state: 'ended' as const, started_at: Date.now() - 600_000, ended_at: Date.now() - 60_000 }, media: 'off' as const, tiles: [] };
+
+    it( 'gives the details back their place in a ready layout after the end, where a screen stands in place of the picture', () => {
+        const details = within( readyLayout( ended, { details: 'player' } )( 'details' ) );
+        expect( details.getByText( 'Friday Q&A' ) ).toBeTruthy();
+        expect( details.getByRole( 'button', { name: 'Share' } ) ).toBeTruthy();
+    } );
+
+    it( 'leaves the details out of a ready layout where the site has none, at every moment, but what a viewer on stage does', () => {
+        expect( readyLayout( live( { status: 'ready' } ), { details: 'none' }, false )( 'details' ).textContent ).toBe( '' );
+        cleanup();
+        document.body.innerHTML = '';
+        expect( readyLayout( ended, { details: 'none' } )( 'details' ).textContent ).toBe( '' );
+        cleanup();
+        document.body.innerHTML = '';
+
+        const details = within( readyLayout( live( { status: 'ready', onStage: true } ), { details: 'none' } )( 'details' ) );
+        expect( details.getByRole( 'button', { name: 'Leave stage' } ) ).toBeTruthy();
+        expect( details.queryByText( 'Friday Q&A' ) ).toBeNull();
+    } );
+
+    it( 'keeps a details block the page placed itself where the site has none, as the page asked for it', () => {
+        const { at } = show( live( { status: 'ready' } ), [ 'player', 'details', 'chat' ], { appearance: { details: 'none' } } );
+        expect( within( at( 'details' ) ).getByText( 'Friday Q&A' ) ).toBeTruthy();
+        expect( within( at( 'details' ) ).getByRole( 'button', { name: 'Share' } ) ).toBeTruthy();
+    } );
+
+    it( 'keeps details the page placed itself, outside the player\'s ready layout, where they are and as they are', () => {
+        const { at } = show( live(), [ 'player', 'details', 'chat' ], { appearance: { details: 'player' } } );
+        expect( within( at( 'details' ) ).getByText( 'Friday Q&A' ) ).toBeTruthy();
+        expect( within( at( 'player' ) ).queryByRole( 'button', { name: 'Share' } ) ).toBeNull();
+    } );
+
+    it( 'puts the chat over the picture in a computer\'s full screen where the site puts it there, beside it otherwise', () => {
+        const over = ( appearance : Appearance ) => {
+            const fake = fakeClient( live() );
+            const { parts, dialogs, at } = page( [ 'player', 'chat' ] );
+            render( <EasyStreamParts client={ fake.asClient } parts={ parts } dialogs={ dialogs } title="Friday Q&A" appearance={ appearance } phone={ false } fullscreen manage={ false } /> );
+            const root = at( 'player' ).querySelector( '.wplus-live-stream-part--player' )!;
+            const on = [ root.classList.contains( 'wplus-live-stream-theme--full' ), root.classList.contains( 'wplus-live-stream-theme--chat-on-picture' ) ];
+            cleanup();
+            document.body.innerHTML = '';
+            return on;
+        };
+
+        expect( over( { chat: 'over' } ) ).toEqual( [ true, true ] );
+        expect( over( { chat: 'side', chatFull: 'over' } ) ).toEqual( [ true, true ] );
+        expect( over( { chat: 'attached' } ) ).toEqual( [ true, false ] );
+        expect( over( { chat: 'side', chatJoined: true, chatFull: 'side' } ) ).toEqual( [ true, false ] );
+    } );
+
+    it( 'makes the joined chat as tall as the picture and level with it, below what the player shows a host over the picture', () => {
+        // The way to the studio a host sees above the picture made the chat beside it taller than the picture, its top
+        // level with the note.
+        const rect = ( r : Partial<DOMRect> ) => ( { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON(){}, ...r } ) as DOMRect;
+        let picture = 420;
+        const spy = vi.spyOn( HTMLElement.prototype, 'getBoundingClientRect' ).mockImplementation( function ( this : HTMLElement ){
+            if( this.classList.contains( 'wplus-live-stream-part-place' ) ) return rect( { left: 0, right: 620, top: 100, bottom: 151 + picture, width: 620, height: 51 + picture } );
+            if( this.classList.contains( 'wplus-live-stream-stage' ) ) return rect( { left: 0, right: 620, top: 151, bottom: 151 + picture, width: 620, height: picture } );
+            if( this.classList.contains( 'wplus-live-stream-part--chat' ) ) return rect( { left: 620, right: 920, top: 100, bottom: 400, width: 300, height: 300 } );
+            return rect( {} );
+        } );
+        const chat = ( at : ( name : string ) => HTMLElement ) => at( 'chat' ).querySelector( '.wplus-live-stream-part--chat' ) as HTMLElement;
+
+        const joined = laidOut( { chat: 'attached' } );
+        expect( chat( joined.at ).style.height ).toBe( '420px' );
+        expect( chat( joined.at ).style.marginTop ).toBe( '51px' );
+        cleanup();
+        document.body.innerHTML = '';
+
+        // A picture under the chat's least height, in a window too low for more (a phone held sideways): the chat
+        // follows it, not the least height.
+        picture = 300;
+        const low = laidOut( { chat: 'attached' } );
+        expect( chat( low.at ).style.height ).toBe( '300px' );
+        cleanup();
+        document.body.innerHTML = '';
+        picture = 420;
+
+        // Apart from the player, as tall as all of it, from its top.
+        const apart = laidOut( { chat: 'side' } );
+        expect( chat( apart.at ).style.height ).toBe( '471px' );
+        expect( chat( apart.at ).style.marginTop ).toBe( '' );
+        spy.mockRestore();
     } );
 
     it( 'leaves the chat out for a stream without one', () => {
@@ -630,9 +952,9 @@ describe( 'a stream\'s parts placed apart', () => {
 describe( 'the studio page', () => {
     const options = { 'studio-page': { page: { back: 'https://site.example/wp-admin/admin.php?page=wordplus-stream-studio', page: '', createPage: 'https://site.example/wp-json/easy-stream/v1/admin/streams/12/page', nonce: 'n0nce', settings: 'https://site.example/settings' } } };
 
-    it( 'lays the studio out for a window: the picture, the controls, and the chat and the stream in tabs, with no Guests tab unless the stream takes guests', async () => {
+    it( 'lays the studio out for a window: the picture, the controls, and the chat, who is watching and the stream in tabs, with no Guests tab unless the stream takes guests', async () => {
         const { at } = show( { you: host }, [ 'studio-page' ], { options } );
-        expect( within( at( 'studio-page' ) ).getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Chat', 'Stream' ] );
+        expect( within( at( 'studio-page' ) ).getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Chat', 'Viewers', 'Stream' ] );
         cleanup();
         document.body.innerHTML = '';
 
@@ -642,7 +964,7 @@ describe( 'the studio page', () => {
         expect( studio.getByRole( 'heading', { name: 'Friday Q&A' } ) ).toBeTruthy();
         expect( studio.getByLabelText( 'Back to your streams' ).getAttribute( 'href' ) ).toBe( options['studio-page'].page.back );
         expect( studio.getByText( 'Turn on camera and microphone' ) ).toBeTruthy();
-        expect( studio.getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Chat', 'Guests', 'Stream' ] );
+        expect( studio.getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Chat', 'Viewers', 'Guests', 'Stream' ] );
         expect( studio.getByRole( 'tab', { name: 'Chat' } ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
         expect( studio.getByText( 'No messages yet' ) ).toBeTruthy();
 
@@ -662,16 +984,16 @@ describe( 'the studio page', () => {
         expect( studio.getByRole( 'link', { name: 'Connect to go live' } ).getAttribute( 'href' ) ).toBe( connect );
         // No chat to reach, nor OBS to send to: both are the cloud's.
         expect( studio.getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Stream' ] );
-        expect( studio.queryByText( 'Stream from OBS' ) ).toBeNull();
+        expect( studio.queryByText( /^Stream from OBS/ ) ).toBeNull();
 
         await act( async () => { fireEvent.click( studio.getByText( 'Turn on camera and microphone' ) ); } );
         expect( client.startPreview ).toHaveBeenCalled();
         // The bar: the devices, a test stream where Go live is, and Connect to go live beside it (test-stream.test.tsx).
-        expect( studio.getByRole( 'button', { name: 'Camera' } ) ).toBeTruthy();
+        expect( studio.getByRole( 'button', { name: 'Video' } ) ).toBeTruthy();
         expect( studio.queryByRole( 'button', { name: /Go live/ } ) ).toBeNull();
         expect( part.querySelector( '.wplus-live-stream-studio__bar .wplus-live-stream-studio__go' )?.textContent ).toBe( 'Start a test stream' );
         expect( part.querySelector( '.wplus-live-stream-studio__bar a' )?.getAttribute( 'href' ) ).toBe( connect );
-        expect( studio.queryByText( 'Stream from OBS' ) ).toBeNull();
+        expect( studio.queryByText( /^Stream from OBS/ ) ).toBeNull();
         expect( client.goLive ).not.toHaveBeenCalled();
         cleanup();
         document.body.innerHTML = '';
@@ -740,6 +1062,45 @@ describe( 'the studio page', () => {
         // Back: said no more.
         update( { stream: { id: 's', state: 'live', started_at: lost - 600_000, ended_at: null } } );
         expect( studio.queryByText( /OBS stopped sending/ ) ).toBeNull();
+
+        // Taken off the air by the cloud for a larger picture than it takes from OBS: why, the size to set, and until when.
+        const over = ( width : number, height : number ) => update( { allowed: { quality: '2160p', detail: 'high' }, stream: { id: 's', state: 'live', started_at: lost - 600_000, ended_at: null, encoder_lost_at: lost, encoder_over: { width, height } } } );
+        over( 2560, 1440 );
+        expect( studio.queryByText( /OBS stopped sending/ ) ).toBeNull();
+        expect( studio.getByText( /^OBS sends 2560/ ).textContent ).toBe( 'OBS sends 2560×1440, more than the 1080p a stream takes from OBS, so viewers do not see it. Stop streaming in OBS, set Settings → Video → Output (Scaled) Resolution to 1920×1080 and start again, or the stream ends by itself at ' + time( lost + 300_000 ) + '.' );
+        over( 1440, 2560 );
+        expect( studio.getByText( /^OBS sends 1440×2560/ ).textContent ).toContain( 'to 1080×1920 and start again' );
+    } );
+
+    it( 'lists who is watching on the Viewers tab, which how many watch opens, whatever the chat, and counts them while live', async () => {
+        const { at, client, update } = show( live( { you: host, viewers: 3 } ), [ 'studio-page' ], {
+            options,
+            // No chat on the stream: who watches is still the socket's to tell.
+            chat: false,
+            before: ( c ) => c.people.mockResolvedValue( { ok: true, watching: 3, people: [
+                { identity: 'u:1', name: 'Host', avatar: null, role: 'host', kind: 'member' },
+                { identity: 'u:7', name: 'Maya', avatar: null, role: 'viewer', kind: 'member' },
+                { identity: 'a:0f3c9e21d4b7aa10', name: 'Kim', avatar: null, role: 'viewer', kind: 'chat_guest' },
+                { identity: 'a:77c1b2e09a3d5f2e', name: 'Guest', avatar: null, role: 'viewer', kind: 'visitor' }
+            ] } as any )
+        } );
+        const studio = within( at( 'studio-page' ) );
+        expect( studio.getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Viewers3', 'Stream' ] );
+
+        // How many watch, over the controls, opens the list.
+        await act( async () => { fireEvent.click( studio.getByRole( 'button', { name: /3 watching/ } ) ); } );
+        expect( studio.getByRole( 'tab', { name: 'Viewers 3' } ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
+        expect( client.people ).toHaveBeenCalledWith( { everyone: true } );
+        const here = await waitFor( () => studio.getByRole( 'list', { name: 'Who is here' } ) );
+        expect( [ ...here.querySelectorAll( '.wplus-live-stream-person__name' ) ].map( ( n ) => n.textContent ) ).toEqual( [ 'Host', 'Maya', 'Kim', 'Visitor 5F2E' ] );
+        expect( studio.queryByText( 'Nobody is watching yet.' ) ).toBeNull();
+
+        // Nobody but the host: said so.
+        client.people.mockResolvedValue( { ok: true, watching: 0, people: [ { identity: 'u:1', name: 'Host', avatar: null, role: 'host', kind: 'member' } ] } as any );
+        update( { viewers: 0 } );
+        fireEvent.click( studio.getByRole( 'tab', { name: 'Stream' } ) );
+        await act( async () => { fireEvent.click( studio.getByRole( 'tab', { name: 'Viewers' } ) ); } );
+        await waitFor( () => expect( studio.getByText( 'Nobody is watching yet.' ) ).toBeTruthy() );
     } );
 
     it( 'counts those asking to join on the Guests tab while live, and tells someone who isn\'t a host', () => {

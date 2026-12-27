@@ -1,0 +1,1039 @@
+// Two more places for the chat (Appearance.chat), after the stream's own rules, which they change.
+//
+// - `attached`: the chat joined to the player with nothing between them, one piece: beside the picture and as tall as
+//   it while there is room, under it otherwise. The title and what else stands under the player go under both.
+// - `over`: the chat over the lower part of the picture, its messages on the picture itself, in the player's full
+//   screen and, for the light chat, over an upright picture on the page. Elsewhere it is `attached`.
+
+// Joined to the player. The column of the player gives its parts to the grid, so the chat shares the picture's row.
+.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+    gap: 0;
+
+    .wplus-live-stream-app__main {
+        display: contents;
+    }
+
+    // Both at least a chat's height, so a low picture is not beside a taller chat: the picture keeps its shape inside.
+    // As wide as its column, never wider: a grid item with a shape sizes from its height, and a column under 498px (a
+    // phone held sideways, a window of 760 to 840px) gave a stage of 280px's 16:9 that ran under the chat, the chat
+    // over the player's Full screen.
+    .wplus-live-stream-stage {
+        grid-column: 1;
+        grid-row: 1;
+        width: 100%;
+        min-width: 0;
+        min-height: 280px;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    .wplus-live-stream-app__side {
+        grid-column: 2;
+        grid-row: 1;
+        min-height: 280px;
+    }
+
+    // What stands under the player keeps its distance from the two above it.
+    .wplus-live-stream-app__main > :not(.wplus-live-stream-stage) {
+        grid-column: 1 / -1;
+        margin-top: 12px;
+    }
+
+    .wplus-live-stream-app__side > .wplus-live-stream-chat,
+    .wplus-live-stream-bm-room .wplus-card--thread-embed:not(#\9) {
+        border-left: 0;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+}
+
+// The chat hidden: the column of the player still gives its parts to the grid, one under the other in its one column,
+// 12px apart, as the column has them. A column whose display changed with the chat rebuilt the box of everything in
+// it, the picture's too, which Safari showed black until its next frame: an iPhone's picture blinked at every Hide chat
+// and Show chat, on every site, as a phone joins the chat to the picture whatever a computer has (2026-12-09).
+.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full) .wplus-live-stream-app.wplus-live-stream-app--no-chat {
+    row-gap: 12px;
+
+    > .wplus-live-stream-app__main {
+        display: contents;
+
+        > * {
+            min-width: 0;
+        }
+    }
+}
+
+// The details above it the app's gap from the player, as with the chat in the column.
+.wplus-live-stream-theme--details-above.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full) .wplus-live-stream-app--no-chat > .wplus-live-stream-info {
+    margin-bottom: 4px;
+}
+
+// An upright picture in the middle, where the column centred it.
+.wplus-live-stream-theme--chat-attached.wplus-live-stream-theme--upright:not(.wplus-live-stream-theme--full) .wplus-live-stream-app--no-chat .wplus-live-stream-stage {
+    justify-self: center;
+}
+
+// The same in the full screen where the chat is over the picture (`--chat-over` there is `--chat-on-picture` with the
+// chat shown, app.tsx): the column out of the way with it hidden too, the picture alone in the grid's one place, as
+// with the chat over it. Its details are not drawn in the full screen. The stage the whole screen whatever the
+// picture's shape, as the column stretched it: a grid item keeping an upright picture's shape stood 506 wide at the
+// screen's left on a computer's 1280 by 900.
+.wplus-live-stream-theme--chat-over.wplus-live-stream-theme--full .wplus-live-stream-app.wplus-live-stream-app--no-chat {
+    grid-template-rows: minmax(0, 1fr);
+
+    > .wplus-live-stream-app__main {
+        display: contents;
+    }
+
+    .wplus-live-stream-stage {
+        grid-column: 1;
+        grid-row: 1;
+        justify-self: stretch;
+        width: 100%;
+        height: 100%;
+        aspect-ratio: auto;
+    }
+}
+
+// An upright picture, a phone's, keeps its own cap here too (no taller than most of the window, as beside or under the
+// chat): the width above, as wide as its column, made it 1000 by 1778 on a computer and three screens tall on a phone
+// held sideways, its bar far below (found going through every device and setting for Live Stream 0.2.3). It stands
+// against the chat, the two one piece.
+.wplus-live-stream-theme--chat-attached.wplus-live-stream-theme--upright:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
+    width: min(100%, calc(min(80vh, 780px) * 9 / 16));
+    justify-self: end;
+}
+
+// Under the player where there is no room beside it, or where the site joins it below the stream (`chatJoined` with
+// `chat` below, `$scope` its --chat-below): the same piece, the chat the height the site chose, right under the picture.
+@mixin attached-under( $scope : '' ) {
+    #{$scope}.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        .wplus-live-stream-stage {
+            min-height: 0;
+            border-top-right-radius: var(--wplus-live-stream-radius);
+            border-bottom-left-radius: 0;
+        }
+
+        .wplus-live-stream-app__side {
+            grid-column: 1;
+            grid-row: 2;
+            min-height: 0;
+        }
+
+        .wplus-live-stream-app__side > .wplus-live-stream-chat,
+        .wplus-live-stream-bm-room .wplus-card--thread-embed:not(#\9) {
+            border-left: 1px solid var(--wplus-live-stream-border);
+            border-top: 0;
+            border-top-right-radius: 0;
+            border-bottom-left-radius: var(--wplus-live-stream-radius);
+        }
+    }
+
+    // An upright picture over the chat under it: in the middle, as under the stream (below).
+    #{$scope}.wplus-live-stream-theme--chat-attached.wplus-live-stream-theme--upright:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
+        justify-self: center;
+    }
+}
+
+@include attached-under( '.wplus-live-stream-theme--chat-below' );
+
+@container (max-width: 760px) {
+    @include attached-under;
+}
+
+@supports not (container-type: inline-size) {
+    @media (max-width: 760px) {
+        @include attached-under;
+    }
+}
+
+// Over the picture, while the player says so (`--chat-on-picture`, app.tsx): in the full screen, and on the page over
+// an upright picture with the light chat. The chat takes
+// the picture's own place in the grid and keeps to its lower part, above the player's bar. Nothing of it but its
+// messages and its field takes a tap: the rest goes to the picture under it.
+.wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture {
+    .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        gap: 0;
+
+        .wplus-live-stream-app__main {
+            display: contents;
+        }
+
+        .wplus-live-stream-stage {
+            grid-column: 1;
+            grid-row: 1;
+            height: 100%;
+            border-radius: var(--wplus-live-stream-over-radius, 0);
+        }
+
+        .wplus-live-stream-app__side {
+            grid-column: 1;
+            grid-row: 1;
+            align-self: end;
+            justify-self: start;
+            position: relative;
+            z-index: 3;
+            width: min(420px, 100%);
+            height: min(46%, 440px);
+            min-height: 0;
+            margin-bottom: 52px;
+            border: 0;
+            background: none;
+            pointer-events: none;
+
+            // The chat's own colours, for words on a picture.
+            --wplus-live-stream-text: #fff;
+            --wplus-live-stream-muted: rgba(255, 255, 255, 0.78);
+            --wplus-live-stream-surface: transparent;
+            --wplus-live-stream-surface-2: rgba(0, 0, 0, 0.38);
+            --wplus-live-stream-border: rgba(255, 255, 255, 0.24);
+            color: #fff;
+        }
+    }
+
+    .wplus-live-stream-app__side > .wplus-live-stream-chat {
+        position: absolute;
+        inset: 0;
+        height: auto;
+        min-height: 0;
+        border: 0;
+        border-radius: 0;
+        background: none;
+
+        .wplus-live-stream-chat__header,
+        .wplus-live-stream-chat__empty {
+            display: none;
+        }
+
+        // The newest at the bottom, the older ones fading out up the picture: the fade is the room's, so it stays where
+        // it is as the list scrolls. A short conversation stands on the field, not at the top under the fade, where its
+        // first messages were faded from the start: the list is as tall as its messages and the room above it is the
+        // list's margin (an auto margin, which a list taller than the room drops, so it still scrolls).
+        .wplus-live-stream-chat__body {
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 38%);
+            mask-image: linear-gradient(to bottom, transparent, #000 38%);
+        }
+
+        // The list takes the finger itself, not only its messages: Safari on an iPhone scrolls a list only where the
+        // list takes the touch, and a drag on a message moved nothing. The room above a short conversation is not the
+        // list's, so a tap there still goes to the picture.
+        .wplus-live-stream-chat__list {
+            display: flex;
+            flex: 0 1 auto;
+            flex-direction: column;
+            margin-top: auto;
+            scrollbar-width: none;
+            pointer-events: auto;
+
+            &::-webkit-scrollbar {
+                display: none;
+            }
+
+            > * {
+                flex-shrink: 0;
+            }
+        }
+
+        .wplus-live-stream-message {
+            pointer-events: auto;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+        }
+
+        .wplus-live-stream-chat__pinned,
+        .wplus-live-stream-chat__note,
+        .wplus-live-stream-chat__unseen,
+        .wplus-live-stream-chat__form {
+            pointer-events: auto;
+        }
+
+        .wplus-live-stream-chat__pinned,
+        .wplus-live-stream-chat__note {
+            background: rgba(0, 0, 0, 0.45);
+        }
+
+        .wplus-live-stream-chat__form {
+            border-top: 0;
+        }
+
+        .wplus-live-stream-input {
+            border-color: rgba(255, 255, 255, 0.3);
+            background: rgba(0, 0, 0, 0.45);
+            color: #fff;
+
+            &::placeholder {
+                color: rgba(255, 255, 255, 0.7);
+            }
+        }
+    }
+}
+
+// On a computer, the chat over the picture goes down into the controls' room while they rest, its field as far from the
+// foot as from the side, and back above them as they show, in their time, as a video's captions do: kept above them, it
+// stood over an empty band once they had gone. A mouse moving on it never brings them back (stage.tsx), so it never
+// moves up under the mouse, and its field taking the focus rests them at once (stage.tsx), so it goes down at the click
+// and not under the words being typed. A phone held sideways the same, the field going down to just above the keyboard.
+// Kept above them there, the field stood over an empty band as tall as the controls once they had gone. Held upright
+// over an upright picture, the chat stands on them instead (the phone's rules below).
+@mixin chat-follows-controls {
+    .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        > .wplus-live-stream-app__side {
+            transition: transform 0.25s;
+
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+        }
+
+        &:has(> .wplus-live-stream-app__main > .wplus-live-stream-stage--idle) > .wplus-live-stream-app__side {
+            transform: translateY(52px);
+        }
+    }
+}
+
+.wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture:not(.wplus-live-stream-theme--phone) {
+    @include chat-follows-controls;
+}
+
+@container wplus-live-stream-shell (min-width: 601px) {
+    .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--chat-on-picture {
+        @include chat-follows-controls;
+    }
+
+    // Its full screen is short, and the chat at a share of it, under its field, showed two messages, the upper one
+    // fading. The chat reaches up to just under the stream's badges, and its older messages fade over a few lines, not a
+    // share of it. Both chats alike, the stream's own and a Better Messages room. Held sideways alone: a tablet held
+    // upright has the chat under a wide picture, where nothing fades.
+    @media (orientation: landscape) {
+        .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--full.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) > .wplus-live-stream-app__side {
+            height: min(calc(100% - 96px), 440px);
+
+            .wplus-live-stream-chat__body,
+            .wplus-live-stream-bm-room .wplus-msg-list:not(#\9) {
+                -webkit-mask-image: linear-gradient(to bottom, transparent, #000 min(38%, 48px));
+                mask-image: linear-gradient(to bottom, transparent, #000 min(38%, 48px));
+            }
+        }
+
+        // As the controls rest it goes down into their room (chat-follows-controls) and grows as far in their time, its
+        // top staying just under the badges: moved down alone, it left a band as tall as the controls empty under them.
+        // Not while someone types, when it has the whole room above the keyboard.
+        .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--full.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-shell:not(.wplus-live-stream-shell--typing) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+            > .wplus-live-stream-app__side {
+                transition: transform 0.25s, height 0.25s;
+
+                @media (prefers-reduced-motion: reduce) {
+                    transition: none;
+                }
+            }
+
+            &:has(> .wplus-live-stream-app__main > .wplus-live-stream-stage--idle) > .wplus-live-stream-app__side {
+                height: min(calc(100% - 44px), 492px);
+            }
+        }
+    }
+
+    // Its full screen with the keyboard up has little room above it, 60px under Safari's bars in an iPhone simulator, and
+    // the chat a share of that was shorter than a Better Messages room's field, half of it under the keyboard. While
+    // typing there the chat has the whole room, and the stream's badges at its top step aside, as they stood over the
+    // field.
+    .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--full.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-shell--typing {
+        .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) > .wplus-live-stream-app__side {
+            height: 100%;
+        }
+
+        .wplus-live-stream-top {
+            visibility: hidden;
+        }
+    }
+}
+
+// On the page, over an upright picture alone, a phone's, and for the light chat: a wide picture is too low for words
+// over it. The picture keeps its corners and its own height, and what stands under the player stays under it.
+.wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture:not(.wplus-live-stream-theme--full) {
+    --wplus-live-stream-over-radius: var(--wplus-live-stream-radius);
+
+    .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        grid-template-rows: auto;
+
+        .wplus-live-stream-stage {
+            height: auto;
+        }
+
+        .wplus-live-stream-app__main > :not(.wplus-live-stream-stage) {
+            grid-column: 1;
+            grid-row: auto;
+        }
+    }
+
+    // The upright picture at its cap in the middle (it was as wide as the page, 1340 by 2382 on a computer), and the
+    // chat over it no wider than it.
+    &.wplus-live-stream-theme--upright .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        .wplus-live-stream-stage {
+            justify-self: center;
+        }
+
+        .wplus-live-stream-app__side {
+            justify-self: center;
+            width: min(420px, 100%, calc(min(80vh, 780px) * 9 / 16));
+        }
+    }
+}
+
+// In the full screen, over a picture narrower than the screen (upright, or standard on a wide one): the player the whole
+// screen, as with the chat beside it, the picture at its shape in the middle on black, the live row and the controls
+// across the screen, and the chat over the picture's lower left, no wider than it, as over a wide one. The picture's
+// shape, which outranks the full screen's own, had held the player at the screen's left as narrow as the picture (a
+// grid item with a shape stands at its start), the chat running out of it over the page's colour. Held at the picture's
+// shape in the middle, the live row and the controls had only the picture's width: the title was cut, and in a settings
+// page's preview of a full screen the last button stood out of the player. The player's box is the container the chat
+// measures it by: it is the screen's size whatever it holds. Not on a phone, whose full screen has rules of its own, and
+// whose shell shrinks to the room above the keyboard while someone types (keyboard.ts): the chat measured by it would
+// narrow under their fingers.
+@mixin over-narrow( $shape, $ratio ) {
+    .wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture.wplus-live-stream-theme--full.wplus-live-stream-theme--#{$shape}:not(.wplus-live-stream-theme--phone) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        container-type: size;
+        background: #000;
+
+        .wplus-live-stream-stage {
+            justify-self: stretch;
+            width: auto;
+            aspect-ratio: auto;
+        }
+
+        .wplus-live-stream-app__side {
+            margin-left: max(0px, calc((100cqw - 100cqh * #{$ratio}) / 2));
+            width: min(420px, 100%, calc(100cqh * #{$ratio}));
+        }
+    }
+}
+
+@include over-narrow( 'upright', '9 / 16' );
+@include over-narrow( 'standard', '4 / 3' );
+
+// A phone's full screen with the chat over the picture, held upright or sideways: the stage the whole screen whatever the
+// picture's shape, the picture in it at its own on the stage's black (at the top held upright, in the middle sideways),
+// the chat over its lower part. The shapes' rules outranked the chat over the picture's: an upright picture stood at the
+// screen's left, 237 by 422 on a phone of 390 by 844 (half the screen's height, as under it), and 219 wide held
+// sideways, the chat running out of it in white words over the page's white.
+.wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--chat-on-picture.wplus-live-stream-theme--full .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+}
+
+// On a phone where the site puts the chat over the picture (Appearance.chatPhone `over`, the player's `--phone-over`), on
+// the page too: a player most of the screen tall, never taller than the screen held sideways, the chat over its lower
+// part. A settings page's preview of a phone names the phone's height (--wplus-live-stream-phone-height), as its window's
+// is no phone's.
+.wplus-live-stream-theme.wplus-live-stream-theme--phone-over.wplus-live-stream-theme--chat-on-picture:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-stage {
+    aspect-ratio: auto;
+    width: 100%;
+    height: min(var(--wplus-live-stream-phone-height, clamp(420px, calc(100svh - 96px), 820px)), 100svh);
+}
+
+// A phone held upright with the chat over the picture, on the page or in the full screen: the chat over the lower three
+// fifths with its field at the very foot, and what the stage says in place of the picture or over it (each moment's
+// screen, Turn sound on) above the chat, where the picture is, never under the messages. The controls show over the
+// picture, at its foot (the stage's --wplus-live-stream-picture-bottom), or just above the chat where there is none, as a
+// tap shows them: never under the field with a strip of their own kept empty at the foot while they hide, which took
+// the screen for nothing, the field staying at the very foot. Where the picture goes on under the chat, its foot is the
+// screen's, and there they show under the chat, which stands on them while they do (below).
+@container wplus-live-stream-shell (max-width: 600px) {
+    .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+        .wplus-live-stream-app__side {
+            height: min(58%, 520px);
+            margin-bottom: 0;
+        }
+
+        .wplus-live-stream-screen {
+            bottom: min(58%, 520px);
+        }
+
+        // In the middle of the picture, clear of the controls at its foot.
+        .wplus-live-stream-unmute {
+            top: calc(min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) / 2);
+        }
+
+        .wplus-live-stream-bar {
+            top: min(var(--wplus-live-stream-picture-bottom, 100%), calc(100% - min(58%, 520px)));
+            bottom: auto;
+            transform: translateY(-100%);
+
+            &.wplus-live-stream-bar--hidden {
+                transform: translateY(calc(-100% + 6px));
+            }
+        }
+
+        // Where the picture goes on under the chat (an upright one filling the screen, the stage not --chat-below), under
+        // the chat at the foot, the picture's foot as in every other layout, and the chat standing on them while they
+        // show, back down at the foot as they rest, as on a computer: none of the screen kept for them while they rest.
+        // Just above the chat they had crossed the middle of the picture, the face of whoever streams from a phone, and
+        // at the top under the title they stood apart from the chat they serve. What stands at the foot of the picture
+        // above the chat rises with it.
+        .wplus-live-stream-stage--picture:not(.wplus-live-stream-stage--chat-below) > .wplus-live-stream-bar {
+            top: auto;
+            bottom: 0;
+            transform: none;
+
+            &.wplus-live-stream-bar--hidden {
+                transform: translateY(6px);
+            }
+        }
+
+        > .wplus-live-stream-app__side {
+            transition: transform 0.25s;
+
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+        }
+
+        &:has(> .wplus-live-stream-app__main > .wplus-live-stream-stage--picture:not(.wplus-live-stream-stage--chat-below):not(.wplus-live-stream-stage--idle)) {
+            > .wplus-live-stream-app__side {
+                transform: translateY(-52px);
+            }
+
+            .wplus-live-stream-tiles--n1 > .wplus-live-stream-tile .wplus-live-stream-tile__name {
+                bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 60px);
+            }
+
+            .wplus-live-stream-tiles__corner {
+                bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 66px);
+            }
+
+            .wplus-live-stream-floating {
+                bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 52px);
+            }
+        }
+
+        // The picture at the top here whatever the room's shape, the keyboard's room too, wider than tall: it dropped to
+        // the middle as the keyboard rose (below, the room's shape alone).
+        .wplus-live-stream-video--contain {
+            object-position: 50% 0%;
+        }
+
+        // What stands at the foot of the picture stands at the foot of the picture, not of the stage under the chat: the
+        // name with its microphone off on the one picture, and a sharer's camera in the corner of their screen, each
+        // stepping up out of the controls' way as they show: the microphone off stood by the field under the chat in the
+        // full screen. The foot is the controls' line above.
+        .wplus-live-stream-tiles--n1 > .wplus-live-stream-tile .wplus-live-stream-tile__name {
+            bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 8px);
+        }
+
+        .wplus-live-stream-tiles__corner {
+            bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 14px);
+        }
+
+        .wplus-live-stream-stage:has(> .wplus-live-stream-bar:not(.wplus-live-stream-bar--hidden)) .wplus-live-stream-tiles__corner {
+            bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)) + 58px);
+        }
+
+        // Reactions rise over the picture from its foot, not from under the field up through the chat.
+        .wplus-live-stream-floating {
+            bottom: calc(100% - min(var(--wplus-live-stream-picture-bottom, 100%), 100% - min(58%, 520px)));
+        }
+    }
+
+    // The cover before the start and after the end in the place of a wide picture, at the top, with the words over it,
+    // the stage dark under the chat as it is under the picture: over the whole stage it was zoomed to the stage's height
+    // at the end of a stream in a phone's full screen, not kept in the player. An upright picture filled the whole stage,
+    // and its cover still does.
+    .wplus-live-stream-theme.wplus-live-stream-theme--phone.wplus-live-stream-theme--chat-on-picture:not(.wplus-live-stream-theme--upright) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-cover {
+        bottom: min(58%, 520px);
+    }
+}
+
+// The chat over the picture's lower left (held sideways, a computer's full screen): the name on the one picture, with its
+// microphone off, at its lower right, clear of the chat, on the picture rather than the black beside a narrower one (the
+// stage's --wplus-live-stream-picture-right, measured on a phone). It stood under the chat's field there.
+.wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-tiles--n1 > .wplus-live-stream-tile .wplus-live-stream-tile__name {
+    left: auto;
+    right: calc(var(--wplus-live-stream-picture-right, 0px) + 8px);
+}
+
+// With the chat over it, a picture shown whole in a tile taller than wide (a phone's) stands at the top, the chat under
+// it over the rest, rather than in the middle with the chat over its lower half and black above it. The logo follows
+// (stage.tsx, objectPosition()).
+@container (max-aspect-ratio: 1 / 1) {
+    .wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-video--contain {
+        object-position: 50% 0%;
+    }
+}
+
+// A Better Messages room over the picture, in the full screen, where the room is dark: its card and its header go, and
+// its messages and its field stand on the picture in the look of the stream's own chat there. Every message on the
+// left, one's own too, with a small avatar, the name and the words on the picture: no bubble, time, ticks, day or start
+// of the conversation, the newest just above a small field with the emoji and the send (or voice) button alone.
+.wplus-live-stream-theme.wplus-live-stream-theme--chat-on-picture.wplus-live-stream-theme--full {
+    .wplus-live-stream-app__side:has(> .wplus-live-stream-bm-room) {
+        border-left: 0;
+        background: none;
+    }
+
+    .wplus-live-stream-app__side > .wplus-live-stream-bm-room {
+        pointer-events: auto;
+    }
+
+    .wplus-live-stream-bm-room {
+        .wplus-chat-wrap:not(#\9),
+        .wplus-card--thread-embed:not(#\9),
+        .wplus-thread-col:not(#\9),
+        .wplus-msg-list-wrap:not(#\9),
+        .wplus-msg-list:not(#\9) {
+            border: 0;
+            background: none;
+            box-shadow: none;
+        }
+
+        .wplus-thread-header:not(#\9) {
+            display: none;
+        }
+
+        .wplus-msg-list:not(#\9) {
+            gap: 0;
+            padding: 12px 0 4px;
+            scrollbar-width: none;
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 38%);
+            mask-image: linear-gradient(to bottom, transparent, #000 38%);
+        }
+
+        // And no "Say hi" in an empty room: under the fade at the top it was dim from the start, and the stream's own chat
+        // over the picture shows no empty words either, only its field.
+        .wplus-day-sep:not(#\9),
+        .wplus-history-start:not(#\9),
+        .wplus-msg-meta:not(#\9),
+        .wplus-presence-dot-wrap:not(#\9),
+        .wplus-empty-thread:not(#\9) {
+            display: none;
+        }
+
+        // The room keeps a short conversation at its top (the day's auto margin): here it stands on the field.
+        .wplus-msg-day:not(#\9) {
+            gap: 0;
+            margin-bottom: 0;
+        }
+
+        .wplus-msg-stack:not(#\9) {
+            flex-direction: row;
+            gap: 8px;
+            padding: 5px 12px;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+        }
+
+        .wplus-msg-stack__avatar:not(#\9) {
+            flex: 0 0 26px;
+            align-self: flex-start;
+            width: 26px;
+        }
+
+        // The face at the column's 26px over the size Better Messages gives it in its own style attribute (32px), which
+        // outranks any rule but an important one: it ran 6px out of the column into the gap, the words almost on it. The
+        // 8px gap of the stream's own chat.
+        .wplus-msg-stack__avatar .wplus-avatar-wrap:not(#\9),
+        .wplus-msg-stack__avatar .wplus-avatar:not(#\9) {
+            --wplus-avatar-size: 26px !important;
+            width: 26px !important;
+            height: 26px !important;
+        }
+
+        .wplus-msg-stack__bubbles:not(#\9) {
+            flex: 1 1 auto;
+            align-items: flex-start;
+            gap: 2px;
+            min-width: 0;
+            max-width: none;
+            margin: 0;
+        }
+
+        .wplus-msg-stack__info:not(#\9) {
+            justify-content: flex-start;
+            padding: 0;
+        }
+
+        .wplus-msg-stack__info .wplus-name:not(#\9),
+        .wplus-msg-stack__info .wplus-name a:not(#\9) {
+            color: var(--wplus-live-stream-muted);
+            font-size: 14px;
+            font-weight: 650;
+        }
+
+        .wplus-msg-body:not(#\9),
+        .wplus-msg-main:not(#\9) {
+            justify-content: flex-start;
+            align-items: flex-start;
+            max-width: 100%;
+        }
+
+        .wplus-msg-bubble:not(#\9) {
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            outline: 0;
+            background: none;
+            box-shadow: none;
+            color: #fff;
+
+            &::before,
+            &::after {
+                display: none;
+            }
+        }
+
+        .wplus-msg-bubble__text:not(#\9) {
+            color: #fff;
+            font-size: 14px;
+            font-weight: 400;
+            line-height: 1.45;
+        }
+
+        // A deleted message, and one this browser holds no keys for, in its place as the others stand: no bubble and no
+        // time, its words dimmed. Each stood as a dark bubble with its time across the picture (a member taken off the
+        // site leaves "This message was deleted" for each of theirs).
+        .wplus-msg-deleted:not(#\9),
+        .wplus-msg-encrypted:not(#\9),
+        .wplus-msg-encrypted:hover:not(#\9) {
+            padding: 0;
+            border-radius: 0;
+            background: none;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            line-height: 1.45;
+        }
+
+        .wplus-msg-deleted__spacer:not(#\9),
+        .wplus-msg-deleted__time:not(#\9),
+        .wplus-msg-encrypted__spacer:not(#\9),
+        .wplus-msg-encrypted__time:not(#\9) {
+            display: none;
+        }
+
+        .wplus-composer:not(#\9) {
+            padding: 8px 12px;
+            border: 0;
+            background: none;
+        }
+
+        // The emoji and the send button alone: the voice button stands where the send comes while the field is empty.
+        .wplus-composer__attach-wrap:not(#\9),
+        .wplus-composer__picker ~ .wplus-icon-btn[data-emphasis="none"]:not(#\9) {
+            display: none;
+        }
+
+        .wplus-composer__row:not(#\9) {
+            align-items: center;
+            padding: 2px 2px 2px 8px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 6px;
+            background: rgba(0, 0, 0, 0.45);
+        }
+
+        .wplus-editor-content:not(#\9) {
+            color: #fff;
+            font-size: 14px;
+
+            // At least 16px on a touch screen, as the stream's own field: Safari on an iPhone zooms the whole page into a
+            // field under 16px as it is tapped.
+            @media (hover: none) and (pointer: coarse) {
+                font-size: 16px;
+            }
+        }
+
+        .wplus-composer__picker:not(#\9) {
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        // A message's actions at the end of its first line, on a dark plate while it is hovered (or tapped), the round
+        // reaction button at the very end and the others before it, a starred message's star staying there. Beside the
+        // words of a message without a bubble, the round button stood over the end of a short one, and an own message's
+        // strip opened out of the column's left edge, its star alone left on the column. The message's parts take the
+        // line's width, so the end of the line is the column's, whoever wrote it.
+        .wplus-msg-body:not(#\9),
+        .wplus-msg-main:not(#\9),
+        .wplus-msg-main > .wplus-msg-bubble:not(#\9) {
+            width: 100%;
+        }
+
+        .wplus-msg-stack .wplus-msg-body .wplus-hover-actions:not(#\9) {
+            top: -4px;
+            right: 30px;
+            left: auto;
+            flex-direction: row;
+            gap: 2px;
+            padding: 2px;
+            border-radius: 6px;
+            transform: none;
+            transition: background-color 0.12s ease-out;
+        }
+
+        .wplus-msg-body:hover .wplus-hover-actions:not(#\9),
+        .wplus-msg-body[data-actions="open"] .wplus-hover-actions:not(#\9) {
+            background: rgba(0, 0, 0, 0.65);
+        }
+
+        .wplus-hover-actions__btn:not(#\9) {
+            color: rgba(255, 255, 255, 0.85);
+            text-shadow: none;
+
+            &:hover {
+                background: rgba(255, 255, 255, 0.15);
+            }
+        }
+
+        .wplus-hover-actions__btn--favorite:not(#\9) {
+            color: rgba(var(--wplus-color-favorite), 1);
+        }
+
+        .wplus-reaction-trigger:not(#\9) {
+            top: -3px;
+            right: 0;
+            bottom: auto;
+            left: auto;
+            border-color: rgba(255, 255, 255, 0.3);
+            background: rgba(0, 0, 0, 0.65);
+            box-shadow: none;
+        }
+
+        // The room's gate (log in, or chat as a guest), a guest's own line (who they chat as, and Login) and a field the
+        // room keeps closed: on the picture as the messages and the field are, not in Better Messages' panel, which
+        // stood across the picture in the page's colours.
+        .wplus-room-gate:not(#\9),
+        .wplus-guest-info:not(#\9),
+        .wplus-composer-restricted:not(#\9) {
+            border-top: 0;
+            background: none;
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+        }
+
+        .wplus-room-gate:not(#\9) {
+            gap: 10px;
+            padding: 8px 12px 12px;
+        }
+
+        .wplus-room-gate__text:not(#\9),
+        .wplus-composer-restricted .wplus-reply-restricted:not(#\9) {
+            color: #fff;
+            font-size: 14px;
+        }
+
+        // Better Messages raises its gate's buttons with !important: the plain one in the field's look, the main one in
+        // the accent as it is.
+        .wplus-room-gate__btn:not(#\9) {
+            text-shadow: none;
+        }
+
+        .wplus-room-gate__btn:not(.wplus-room-gate__btn--primary):not(#\9) {
+            border-color: rgba(255, 255, 255, 0.3) !important;
+            background: rgba(0, 0, 0, 0.45) !important;
+            color: #fff !important;
+        }
+
+        .wplus-guest-info:not(#\9) {
+            padding: 2px 12px;
+            font-size: 13px;
+        }
+
+        .wplus-guest-info .wplus-open-guest-settings:not(#\9),
+        .wplus-guest-info .wplus-open-guest-settings .wplus-guest-info__name:not(#\9),
+        .wplus-guest-info .wplus-guest-info__change:not(#\9),
+        .wplus-guest-info .wplus-guest-info-actions a:not(#\9) {
+            color: #fff;
+        }
+
+        .wplus-guest-info .wplus-open-guest-settings:hover:not(#\9),
+        .wplus-guest-info .wplus-open-guest-settings:focus-visible:not(#\9) {
+            background: rgba(255, 255, 255, 0.12);
+        }
+    }
+}
+
+// The chat over the stage of a phone held upright, below a wide picture at its top (the stage's --chat-below, measured,
+// stage.tsx): it stands on the dark under the picture, not on the picture, so its older messages do not fade there, in
+// the stream's own chat and in a Better Messages room alike. The top message was dim on plain black.
+.wplus-live-stream-theme--chat-on-picture .wplus-live-stream-app:has(> .wplus-live-stream-app__main > .wplus-live-stream-stage--chat-below) > .wplus-live-stream-app__side {
+    .wplus-live-stream-chat__body,
+    .wplus-live-stream-bm-room .wplus-msg-list:not(#\9) {
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+}
+
+// Joined to the player in a ready layout of the Live stream block (the layout's --joined, parts.tsx, while the site
+// joins the chat to the player and the chat shows there): the player and the chat are parts apart, each in a column of
+// the layout, and stand as one piece as above. The column of the player gives its parts to the layout's grid: the chat
+// right under the picture, what else stands under the player (the stream's details) under both.
+.wplus-live-stream-layout--joined {
+    .wplus-live-stream-layout__grid {
+        gap: 0;
+    }
+
+    .wplus-live-stream-layout__main {
+        display: contents;
+    }
+
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--player) {
+        grid-row: 1;
+    }
+
+    .wplus-live-stream-layout__side,
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--chat) {
+        grid-row: 2;
+    }
+
+    .wplus-live-stream-layout__main > :not(:has(.wplus-live-stream-part--player, .wplus-live-stream-part--chat)) {
+        grid-column: 1 / -1;
+        margin-top: 12px;
+    }
+
+    .wplus-live-stream-part--player:not(.wplus-live-stream-theme--full) .wplus-live-stream-stage {
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    .wplus-live-stream-part--chat > .wplus-live-stream-chat,
+    .wplus-live-stream-part--chat .wplus-card--thread-embed:not(#\9) {
+        border-top-style: none;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+}
+
+// Joined with the chat away (--joined-away, parts.tsx: hidden, or the player's own over the picture, the details not
+// above): the column of the player still gives its parts to the layout's grid, one under the other 12px apart as the
+// column has them, the chat's column and part not drawn (--no-chat). A column whose display changed with the chat
+// rebuilt the picture's box, which Safari showed black until its next frame (2026-12-09).
+.wplus-live-stream-layout--joined-away {
+    .wplus-live-stream-layout__grid {
+        row-gap: 12px;
+    }
+
+    .wplus-live-stream-layout__main {
+        display: contents;
+
+        > * {
+            min-width: 0;
+        }
+    }
+}
+
+// Beside the picture where Chat beside and Vertical video have two columns (from 600px, _streams.scss): the chat as
+// tall as the picture and level with it (parts.tsx), the picture at least the chat's least height there (CHAT_MIN_PX)
+// where the window has room, its shape kept inside. An upright picture narrower than its column stands against the chat.
+@container wplus-live-stream-layout (min-width: 600px) {
+    .wplus-live-stream-layout--joined:not(.wplus-live-stream-layout--below) {
+        .wplus-live-stream-layout__side {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        // No taller than the window, as a phone held sideways keeps its player (_streams.scss): its bar in sight.
+        .wplus-live-stream-part--player:not(.wplus-live-stream-theme--full) .wplus-live-stream-stage {
+            min-height: min(360px, 100vh);
+            min-height: min(360px, 100svh);
+            border-radius: var(--wplus-live-stream-radius) 0 0 var(--wplus-live-stream-radius);
+        }
+
+        .wplus-live-stream-theme--upright.wplus-live-stream-part--player:not(.wplus-live-stream-theme--full) .wplus-live-stream-stage {
+            align-self: flex-end;
+        }
+
+        .wplus-live-stream-part--chat > .wplus-live-stream-chat,
+        .wplus-live-stream-part--chat .wplus-card--thread-embed:not(#\9) {
+            border-top-style: solid;
+            border-left-style: none;
+            border-radius: 0 var(--wplus-live-stream-radius) var(--wplus-live-stream-radius) 0;
+        }
+    }
+}
+
+// The details above the player and the chat (Appearance.details `above`, a computer's page, onScreen()): the first row
+// of the stream, across its columns, the picture and the chat under them as they would be without. In one piece (the
+// theme's --details-above, app.tsx), the details are the app's first child: the picture and the chat placed in a row of
+// their own (joined, or over the picture) go a row down.
+.wplus-live-stream-theme--details-above .wplus-live-stream-app > .wplus-live-stream-info {
+    grid-column: 1 / -1;
+}
+
+.wplus-live-stream-theme--details-above.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat),
+.wplus-live-stream-theme.wplus-live-stream-theme--details-above.wplus-live-stream-theme--chat-on-picture:not(.wplus-live-stream-theme--full) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) {
+    > .wplus-live-stream-info {
+        margin-bottom: 12px;
+    }
+
+    .wplus-live-stream-stage,
+    .wplus-live-stream-app__side {
+        grid-row: 2;
+    }
+}
+
+// Joined under the picture, the chat a row lower still.
+@mixin details-above-under( $scope : '' ) {
+    #{$scope}.wplus-live-stream-theme--details-above.wplus-live-stream-theme--chat-attached:not(.wplus-live-stream-theme--full):not(.wplus-live-stream-theme--chat-on-picture) .wplus-live-stream-app:not(.wplus-live-stream-app--no-chat) .wplus-live-stream-app__side {
+        grid-row: 3;
+    }
+}
+
+@include details-above-under( '.wplus-live-stream-theme--chat-below' );
+
+@container (max-width: 760px) {
+    @include details-above-under;
+}
+
+@supports not (container-type: inline-size) {
+    @media (max-width: 760px) {
+        @include details-above-under;
+    }
+}
+
+// In a ready layout of the Live stream block (the layout's --details-above, parts.tsx): the column of the player gives
+// its parts to the layout's grid, the details first across every column, then the player, and the chat beside it or
+// under it, joined or apart, as the layout and the site say.
+.wplus-live-stream-layout--details-above {
+    .wplus-live-stream-layout__main {
+        display: contents;
+    }
+
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--details) {
+        order: -1;
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--player) {
+        grid-column: 1;
+        grid-row: 2;
+    }
+
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--chat) {
+        grid-column: 1;
+        grid-row: 3;
+    }
+}
+
+.wplus-live-stream-layout--details-above.wplus-live-stream-layout--joined {
+    .wplus-live-stream-layout__main > :has(.wplus-live-stream-part--details) {
+        margin-top: 0;
+        margin-bottom: 16px;
+    }
+
+    .wplus-live-stream-layout__side {
+        grid-row: 3;
+    }
+}
+
+// Beside the player where the layout has two columns, the chat in the player's row.
+@container wplus-live-stream-layout (min-width: 600px) {
+    .wplus-live-stream-layout--details-above:not(.wplus-live-stream-layout--below) .wplus-live-stream-layout__side {
+        grid-column: 2;
+        grid-row: 2;
+    }
+}
+
+// A part with nothing to show takes no room in its layout: the details, where they are in the player and the viewer has
+// nothing to do on stage (parts.tsx, DetailsPart).
+.wplus-live-stream-layout__main > :empty,
+.wplus-live-stream-layout__side > :empty {
+    display: none;
+}

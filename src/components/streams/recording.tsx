@@ -32,9 +32,14 @@ export interface StreamRecording {
     // Who watches it afterwards: the stream's viewers on its page, or the site's administrators alone.
     watch? : 'everyone' | 'admins';
     transcript? : boolean;
+    // Whether each shared screen is saved as a video of its own beside the recording (the site's setting, off by default).
+    screen? : boolean;
     start : () => Promise<unknown>;
     stop : () => Promise<unknown>;
 }
+
+// The credits a minute of a recording takes, as startMessage and the setting say it.
+export const RECORDING_CREDITS = 10;
 
 // A recording of the stream to play on its page once it has ended: the read route of the WordPlus SDK's recordings,
 // which `<recording-player>` fetches, and the element's name where the page gives its elements a prefix.
@@ -45,8 +50,9 @@ export interface StreamReplay {
     prepare? : () => void;
 }
 
-// What the confirm to start says: what is recorded, who watches it, that viewers see nothing of it, and what it costs.
-export function startMessage( recording : StreamRecording ) : string {
+// What the confirm to start says: what is recorded, who watches it, that viewers see nothing of it, and, to a host the
+// site tells what streams cost (`you.cost`: its administrators), what it takes.
+export function startMessage( recording : StreamRecording, priced : boolean ) : string {
     const said = [ __( 'Everything viewers see and hear is recorded, until you stop it or the stream ends.', 'wordplus-live-stream' ) ];
 
     said.push( recording.watch === 'everyone'
@@ -58,14 +64,25 @@ export function startMessage( recording : StreamRecording ) : string {
     // A stream records its stage, not its audience: only its hosts see REC.
     said.push( __( 'Viewers are not in the recording and see no REC.', 'wordplus-live-stream' ) );
 
-    said.push( __( 'Recording takes 1 credit a minute from the credits of this site.', 'wordplus-live-stream' ) );
+    if( priced ) said.push( recordingPrice( recording ) );
 
     return said.join( ' ' );
+}
+
+// What a minute recorded on the site takes, and more where the site makes a transcript. One price for every
+// size and quality of the stream, and more only while a screen is shared that the site saves as a video of its own
+// (2026-12-25), which the recorder makes beside it in up to Ultra HD.
+export function recordingPrice( recording : StreamRecording ) : string {
+    const price = recording.transcript
+        ? __( 'Recording takes 10 credits a minute from the credits of this site, and 10 more for the transcript.', 'wordplus-live-stream' )
+        : __( 'Recording takes 10 credits a minute from the credits of this site.', 'wordplus-live-stream' );
+    return recording.screen ? price + ' ' + __( 'While a screen is shared it takes 10 more, as the site saves each shared screen as its own video.', 'wordplus-live-stream' ) : price;
 }
 
 // The start and the stop, each asked first, and starting by itself as the stream goes live where it records every time.
 export function useRecordingActions(){
     const { recording } = usePlayer();
+    const { you } = useStream();
     const confirm = useConfirm();
     const [ error, setError ] = useState( '' );
 
@@ -82,7 +99,7 @@ export function useRecordingActions(){
         if( ! recording ) return;
         const yes = await confirm( {
             title: __( 'Start recording?', 'wordplus-live-stream' ),
-            message: startMessage( recording ),
+            message: startMessage( recording, you?.cost === true ),
             confirm: __( 'Start recording', 'wordplus-live-stream' )
         } );
         if( yes ) await run( recording.start );
@@ -181,6 +198,7 @@ export function RecordButton(){
 // Before going live, for those who may: whether the stream records every time it goes live, kept with the stream.
 export function RecordSetting(){
     const { recording } = usePlayer();
+    const { you } = useStream();
     const [ on, setOn ] = useState( Boolean( recording?.auto ) );
     const [ failed, setFailed ] = useState( false );
 
@@ -207,7 +225,8 @@ export function RecordSetting(){
                     { __( 'Record every time this stream goes live', 'wordplus-live-stream' ) }
                 </label>
                 <p className="wplus-live-stream-setup__note">
-                    { __( 'It starts as you go live and stops as the stream ends. You can also start and stop it while live. Recording takes 1 credit a minute from the credits of this site.', 'wordplus-live-stream' ) }
+                    { __( 'It starts as you go live and stops as the stream ends. You can also start and stop it while live.', 'wordplus-live-stream' ) }
+                    { you?.cost === true && ' ' + recordingPrice( recording ) }
                 </p>
                 { failed && <p className="wplus-live-stream-controls__error" role="alert">{ __( 'The setting was not saved. Try again.', 'wordplus-live-stream' ) }</p> }
             </div>
@@ -215,8 +234,8 @@ export function RecordSetting(){
     );
 }
 
-// REC over the picture while it records, for its hosts alone (asked on 2026-11-02: "REC pill should not be shown if
-// frontend for users"): a stream records its stage, not its audience, so its viewers have nothing to be told.
+// REC over the picture while it records, for its hosts alone: a stream records its stage, not its audience, so its
+// viewers have nothing to be told.
 export function RecMark(){
     const { recording } = usePlayer();
     const { stream, you } = useStream();
@@ -254,23 +273,42 @@ function ReplayDialog( props : { replay : StreamReplay, onClose : () => void } )
     );
 }
 
-// Under the end's thanks, where the page has a recording of it: the way to watch it.
-export function ReplayButton(){
+// Under the end's thanks, where the page has a recording of it: the way to watch it. In the studio (`look` `studio`),
+// under the ways to go live, as one of them: a host whose page is the studio gets no end's thanks, and this is where
+// they watch the recording, and download it where the site lets its hosts.
+export function ReplayButton( props : { look? : 'screen' | 'studio' } ){
     const { replay } = usePlayer();
     const [ open, setOpen ] = useState( false );
 
     if( ! replay?.src ) return null;
 
+    const watch = () => {
+        replay.prepare?.();
+        setOpen( true );
+    };
+    const dialog = open && <ReplayDialog replay={ replay } onClose={ () => setOpen( false ) } />;
+
+    if( props.look === 'studio' ){
+        return (
+            <div className="wplus-live-stream-studio__replay">
+                <button type="button" className="wplus-live-stream-source" onClick={ watch }>
+                    <span className="wplus-live-stream-source__icon"><Icon name="play" /></span>
+                    <span className="wplus-live-stream-source__text">
+                        <strong>{ __( 'Watch the recording', 'wordplus-live-stream' ) }</strong>
+                    </span>
+                </button>
+                { dialog }
+            </div>
+        );
+    }
+
     return (
         <div className="wplus-live-stream-screen__actions">
-            <button type="button" className="wplus-live-stream-button wplus-live-stream-button--primary" onClick={ () => {
-                replay.prepare?.();
-                setOpen( true );
-            } }>
+            <button type="button" className="wplus-live-stream-button wplus-live-stream-button--primary" onClick={ watch }>
                 <Icon name="play" />
                 { __( 'Watch the recording', 'wordplus-live-stream' ) }
             </button>
-            { open && <ReplayDialog replay={ replay } onClose={ () => setOpen( false ) } /> }
+            { dialog }
         </div>
     );
 }

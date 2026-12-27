@@ -7,7 +7,7 @@
 // by each page are whatever a page says they are. So a page sends a definition and its votes to the app's server, and
 // draws what comes back: a PollState for everyone, and a PollMember for the one who asked.
 //
-// Times are unix seconds. Option ids are positions, 1 to 12, given again by checkDefinition() in the order the options
+// Times are unix seconds. Option ids are positions, from 1, given again by checkDefinition() in the order the options
 // came, so a quiz names its answer by position too.
 
 export const POLL_LIMITS = {
@@ -18,7 +18,11 @@ export const POLL_LIMITS = {
     /** Characters of a quiz's explanation. */
     explanation: 200,
     minOptions: 2,
-    maxOptions: 12,
+    /**
+     * No limit a person meets: a poll may list every entrant of a contest. A ceiling all the same, as each vote sends
+     * every option to every member, and an option's id is kept in one byte (the WordPlus SDK's tables).
+     */
+    maxOptions: 255,
     /** Voters shown on each option of a public poll. */
     recent: 3,
     /** How soon a deadline may be, and how far, in seconds. */
@@ -49,6 +53,11 @@ export interface PollDefinition {
     addOptions  : boolean;
     /** Nobody sees the counts until it ends, so early votes do not sway later ones. */
     hideResults : boolean;
+    /**
+     * The most options one member picks, on a multiple-answer poll that limits them: from 2, fewer than its options
+     * (or than maxOptions, where members add them). Left out when there is no limit.
+     */
+    maxPicks?   : number;
 }
 
 /** A poll as its server keeps it. */
@@ -84,6 +93,8 @@ export interface PollState {
     voters     : number;
     /** The latest voters of each option, newest first: public polls only. */
     recent?    : Record<string, PollUser[]>;
+    /** The most options one member picks, on a multiple-answer poll that limits them. */
+    maxPicks?  : number;
     /** The right option and why, once the quiz has ended. */
     answer?      : number;
     explanation? : string;
@@ -98,7 +109,7 @@ export interface PollMember {
     explanation? : string;
 }
 
-export type PollField = 'question' | 'options' | 'option' | 'quiz' | 'explanation' | 'closesAt';
+export type PollField = 'question' | 'options' | 'option' | 'quiz' | 'explanation' | 'closesAt' | 'maxPicks';
 
 export type PollProblem =
     | 'empty' | 'too_long' | 'too_few' | 'too_many' | 'duplicate' | 'unknown_answer' | 'past' | 'too_far' | 'invalid';
@@ -110,7 +121,7 @@ export interface PollError {
     index? : number;
 }
 
-export type VoteRefusal = 'closed' | 'unknown_option' | 'one_only' | 'answered' | 'invalid';
+export type VoteRefusal = 'closed' | 'unknown_option' | 'one_only' | 'too_many' | 'answered' | 'invalid';
 
 /** Why an option a member sent was not added. */
 export type OptionRefusal = 'closed' | 'not_allowed' | 'too_many' | 'empty' | 'too_long' | 'duplicate';
@@ -185,22 +196,35 @@ export function checkDefinition( input: unknown, now: number ): { ok: true; valu
         else if ( closesAt > now + POLL_LIMITS.furthest ) errors.push( { field: 'closesAt', code: 'too_far' } );
     }
 
+    // A quiz has one right answer, so one pick, and its options are the creator's.
+    const multiple = quiz ? false : truthy( raw.multiple, false );
+    const addOptions = quiz ? false : truthy( raw.addOptions, false );
+
+    // A limit on a member's picks, on a multiple-answer poll only: one that every option fits under is no limit. A
+    // poll members add options to may grow past its options, up to maxOptions. 0, as a form's "any number" sends it,
+    // is none.
+    let maxPicks: number | null = null;
+    if ( multiple && ! [ undefined, null, '', 0, '0', false ].includes( raw.maxPicks as never ) ) {
+        maxPicks = wholeNumber( raw.maxPicks );
+        if ( maxPicks === null || maxPicks < 2 ) errors.push( { field: 'maxPicks', code: 'invalid' } );
+        else if ( maxPicks >= ( addOptions ? POLL_LIMITS.maxOptions : options.length ) ) maxPicks = null;
+    }
+
     if ( errors.length ) return { ok: false, errors };
 
-    return {
-        ok: true,
-        value: {
-            question,
-            options,
-            // A quiz has one right answer, so one pick, and its options are the creator's.
-            multiple    : quiz ? false : truthy( raw.multiple, false ),
-            anonymous   : truthy( raw.anonymous, true ),
-            quiz,
-            closesAt,
-            addOptions  : quiz ? false : truthy( raw.addOptions, false ),
-            hideResults : truthy( raw.hideResults, false ),
-        },
+    const value: PollDefinition = {
+        question,
+        options,
+        multiple,
+        anonymous   : truthy( raw.anonymous, true ),
+        quiz,
+        closesAt,
+        addOptions,
+        hideResults : truthy( raw.hideResults, false ),
     };
+    if ( maxPicks !== null ) value.maxPicks = maxPicks;
+
+    return { ok: true, value };
 }
 
 /**
@@ -239,8 +263,9 @@ export function picksOf( votes: readonly PollVote[], user: PollUser ): number[] 
 const sameUser = ( a: PollUser, b: PollUser ): boolean => String( a ) === String( b );
 
 /**
- * A user's picks checked against the poll: open, known options, one unless it allows more, and a quiz answered once
- * and for good. The same options again come back as they are, an empty list takes the vote back. Duplicates go.
+ * A user's picks checked against the poll: open, known options, one unless it allows more and no more than its limit,
+ * and a quiz answered once and for good. The same options again come back as they are, an empty list takes the vote
+ * back. Duplicates go.
  */
 export function checkVote( poll: PollRecord, votes: readonly PollVote[], user: PollUser, picks: unknown, now: number ): Checked<number[], VoteRefusal> {
     if ( ! Array.isArray( picks ) ) return { ok: false, error: 'invalid' };
@@ -256,6 +281,7 @@ export function checkVote( poll: PollRecord, votes: readonly PollVote[], user: P
     ids.sort( ( a, b ) => a - b );
 
     if ( ids.length > 1 && ! poll.multiple ) return { ok: false, error: 'one_only' };
+    if ( poll.multiple && poll.maxPicks && ids.length > poll.maxPicks ) return { ok: false, error: 'too_many' };
 
     const before = picksOf( votes, user );
     if ( poll.quiz && before.length && before.join() !== ids.join() ) return { ok: false, error: 'answered' };
@@ -329,6 +355,8 @@ export function stateOf( poll: PollRecord, votes: readonly PollVote[], now: numb
         hidden,
         ...counted,
     };
+
+    if ( poll.multiple && poll.maxPicks ) state.maxPicks = poll.maxPicks;
 
     if ( closed && poll.quiz ) {
         state.answer = poll.quiz.answer;

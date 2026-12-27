@@ -956,6 +956,52 @@ describe( 'recording in a group call', () => {
         expect( dialog( container ) ).toBeNull();
     } );
 
+    it( 'lets whoever starts it turn its transcript off where the app takes the choice, for that recording alone', async () => {
+        const chosen: unknown[] = [];
+        const r = recording( { transcriptChoice: true, start: async ( ...choices: unknown[] ) => { chosen.push( choices[ 0 ] ); } } );
+        const { container } = screen( { adminMode: true, moderation: [], recording: r } );
+        const open = async () => {
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-host-controls' )! ); } );
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-room-record' )! ); } );
+        };
+        const row = () => dialog( container )!.querySelector<HTMLElement>( '[role="switch"]' )!;
+        const press = async ( button: 'yes' | 'no' ) => { await act( async () => { fireEvent.click( dialog( container )!.querySelector( '.wplus-call-dialog-' + button )! ); } ); };
+
+        await open();
+        expect( [ row().getAttribute( 'aria-label' ), row().getAttribute( 'aria-checked' ), row().textContent ] ).toEqual( [ 'Transcript', 'true', 'Automatic' ] );
+        await press( 'yes' );
+        expect( chosen, 'left on' ).toEqual( [ { transcript: true } ] );
+
+        await open();
+        await act( async () => { fireEvent.keyDown( row(), { key: ' ' } ); } );
+        expect( [ row().getAttribute( 'aria-checked' ), row().textContent ] ).toEqual( [ 'false', 'Off' ] );
+        await press( 'yes' );
+        expect( chosen[ 1 ] ).toEqual( { transcript: false } );
+
+        // The next one starts as the site has it.
+        await open();
+        expect( row().getAttribute( 'aria-checked' ), 'the last choice was kept' ).toBe( 'true' );
+        await press( 'no' );
+        expect( chosen ).toHaveLength( 2 );
+    } );
+
+    it( 'only says whether a transcript is made where the app takes no choice, or none is made', async () => {
+        const asked = async ( over: Partial<CallRecording> ) => {
+            const chosen: unknown[][] = [];
+            const { container, unmount } = screen( { adminMode: true, moderation: [], recording: recording( { ...over, start: async ( ...choices: unknown[] ) => { chosen.push( choices ); } } ) } );
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-host-controls' )! ); } );
+            await act( async () => { fireEvent.click( container.querySelector( '.wplus-room-record' )! ); } );
+            const facts = Array.from( dialog( container )!.querySelectorAll( 'dt, dd' ) ).map( ( el ) => el.textContent );
+            const switches = dialog( container )!.querySelectorAll( '[role="switch"]' ).length;
+            await act( async () => { fireEvent.click( dialog( container )!.querySelector( '.wplus-call-dialog-yes' )! ); } );
+            unmount();
+            return { said: facts[ facts.indexOf( 'Transcript' ) + 1 ], switches, chosen: chosen[ 0 ]![ 0 ] };
+        };
+
+        expect( await asked( {} ), 'an app from before' ).toEqual( { said: 'Automatic', switches: 0, chosen: undefined } );
+        expect( await asked( { transcriptChoice: true, settings: { ...SETTINGS, transcript: false } } ), 'off for the site or the conversation' ).toEqual( { said: 'Off', switches: 0, chosen: undefined } );
+    } );
+
     it( 'stops from the REC pill at the top once asked, then says it saves and goes', async () => {
         const r = recording( { id: 4, mine: true, state: 'on', since: now() - 65 } );
         const { container, redraw } = screen( { adminMode: true, moderation: [], recording: r } );

@@ -1,7 +1,11 @@
 import {useEffect, useRef} from "react";
 import type {Tile} from "@wordplus/realtime-client/streams";
+import {useStream} from "./context.tsx";
 import {usePlayer} from "./player.tsx";
 import {shapeOf} from "./appearance.ts";
+import {spareSounds, takeSound, returnSound} from "./sound.ts";
+
+export {startSound} from "./sound.ts";
 
 type AttachableTrack = NonNullable<Tile['camera']>;
 
@@ -90,10 +94,18 @@ export function VideoTrack( props : { track : AttachableTrack, mirrored? : boole
     );
 }
 
-type SinkAudio = HTMLAudioElement & { setSinkId? : ( id : string ) => Promise<void> };
+type SinkAudio = HTMLAudioElement & { sinkId? : string, setSinkId? : ( id : string ) => Promise<void> };
 
 function AudioTrack( props : { track : AttachableTrack, volume : number, muted : boolean, speaker : string } ){
-    const ref = useRef<HTMLAudioElement>( null );
+    const place = useRef<HTMLSpanElement>( null );
+    const ref = useRef<HTMLAudioElement | null>( null );
+
+    // Not React's own element: one a tap let play, where there is one (takeSound). Taken before the effects below, which use it.
+    useEffect( () => {
+        ref.current = takeSound();
+        place.current?.append( ref.current );
+    }, [] );
+
     useKeptPlaying( ref );
 
     useEffect( () => {
@@ -112,15 +124,32 @@ function AudioTrack( props : { track : AttachableTrack, volume : number, muted :
 
     useEffect( () => {
         const element = ref.current as SinkAudio | null;
-        if( element?.setSinkId && props.speaker ) element.setSinkId( props.speaker ).catch( () => {} );
+        // an element that played before may still be on the speakers chosen then
+        if( element?.setSinkId && ( props.speaker || element.sinkId ) ) element.setSinkId( props.speaker ).catch( () => {} );
     }, [ props.track, props.speaker ] );
 
-    return <audio ref={ ref } autoPlay />;
+    // The last effect, so its track is off the element as it goes back.
+    useEffect( () => () => {
+        if( ref.current ) returnSound( ref.current );
+        ref.current = null;
+    }, [] );
+
+    return <span ref={ place } />;
 }
 
 // Everyone's sound but one's own, at the player's volume, on the chosen speakers.
 export function AudioTracks( props : { tiles : Tile[] } ){
     const { volume, muted, speaker } = usePlayer();
+    const { audioBlocked } = useStream();
+
+    // Once the sound was turned on, any click on the page makes up the spares used since. Never before it, nor while a
+    // sound is refused: a guest's sound would start on its own beside the host's, still silent.
+    useEffect( () => {
+        if( audioBlocked ) return;
+        const clicked = ( e : MouseEvent ) => { if( e.isTrusted ) spareSounds(); };
+        document.addEventListener( 'click', clicked, true );
+        return () => document.removeEventListener( 'click', clicked, true );
+    }, [ audioBlocked ] );
 
     return (
         <div className="wplus-live-stream-audio" aria-hidden="true">

@@ -614,6 +614,33 @@ describe( 'every control', () => {
     const shortcutOfAria = ( aria: string | null ) => SHORTCUTS.find( ( shortcut ) => ariaKeys( shortcut ) === aria );
     const dialog = () => document.querySelector( '.wplus-call-dialog' )?.textContent ?? null;
 
+    // Record on This Computer (Alt+L) and Take Screenshot (Alt+T), where the app allows them: on the row or in More.
+    // jsdom records nothing: a browser that can is stood in for (MediaRecorder and AudioContext, which canRecord asks).
+    it.each( [ [ 'private' ], [ 'group-video' ] ] as const )( 'has Record on This Computer and Take Screenshot by their keys: %s', ( layout ) => {
+        vi.stubGlobal( 'MediaRecorder', class { static isTypeSupported = () => true; } );
+        vi.stubGlobal( 'AudioContext', class {} );
+        try {
+            device.pip = true;
+            // A camera with a picture to take: the browser's track under it.
+            const camera = { ...fakeTrack(), mediaStreamTrack: { id: 'camera', kind: 'video', readyState: 'live' } };
+            const participants = new Map<string, CallParticipant>( [ [ 'me', participant( 'me' ) ], [ 'user_34', participant( 'user_34', { video: camera, audio: fakeTrack() } ) ] ] );
+            const { container } = draw( inCall( { participants, adminMode: true, chatToggle: vi.fn(), localCapture: { record: true, screenshot: true } } as never ), layout );
+            const dock = container.querySelector( layout === 'private' ? '.wplus-call-buttons' : '.wplus-group-call-controls-buttons' )!;
+            const more = dock.querySelector<HTMLElement>( '.wplus-call-more' );
+            if ( more ) fireEvent.click( more );
+            const keys = [ ...container.querySelectorAll( '[aria-keyshortcuts]' ) ].map( ( el ) => el.getAttribute( 'aria-keyshortcuts' ) );
+            expect( keys ).toContain( ariaKeys( 'recordLocal' ) );
+            expect( keys ).toContain( ariaKeys( 'screenshot' ) );
+            expect( ariaKeys( 'recordLocal' ) ).toBe( 'Alt+L' );
+            expect( ariaKeys( 'screenshot' ) ).toBe( 'Alt+T' );
+            container.querySelectorAll<HTMLElement>( '.wplus-call-dock-sheet__row' ).forEach( ( row ) => {
+                expect( row.querySelector( '.wplus-call-key-hint' )?.textContent, row.textContent + ' has no key' ).toBeTruthy();
+            } );
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    } );
+
     it.each( calls )( 'names its key in the tooltip of each control of the dock and at the end of each row of More: %s', ( _name, layout, make ) => {
         // A phone draws no tooltips: Switch Camera, a phone's alone, is checked with its key below.
         device.pip = true;

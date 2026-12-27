@@ -12,6 +12,9 @@ import { ManageParticipant, MicLockedChip, ModerationPanelContext, heldMute, til
 import usePendingActions from "../../inc/calls/pending.ts";
 import { Piece } from "../../pieces.tsx";
 import { stalledShown, STALLED_VIDEO_CLASS } from "./stalled.tsx";
+import { useFreshHand } from "./fresh-hands.ts";
+import pressable from "./pressable.ts";
+import { TileReaction } from "./reactions.tsx";
 
 // How long the entrance keyframe in styles/calls/_call-stage.scss runs for.
 const TILE_ENTER_MS = 300;
@@ -101,6 +104,9 @@ export default memo(function GroupAudioGridItem({ unique_key, participant, enter
     if( unique_key === 'me' ) className += " wplus-group-call-input-mine";
     if( entering ) className += " wplus-call-tile-entering";
     if( moderating ) innerClass += " wplus-moderating";
+    // A hand that just went up, ringed for the moderator beside its toast (fresh-hands.ts).
+    if( useFreshHand( unique_key ) && participant.handRaised ) innerClass += " wplus-hand-fresh";
+    const lowers = adminMode && unique_key !== 'me';
 
     let style : React.CSSProperties = {}
     let innerStyle : React.CSSProperties = {};
@@ -165,6 +171,8 @@ export default memo(function GroupAudioGridItem({ unique_key, participant, enter
                         <span className="wplus-caller-info">
                             <span className="wplus-info-avatar">
                                 <UserAvatar user_id={user_id} size={45} presence={false}/>
+                                {/* Their last reaction, on the avatar while it shows (reactions.tsx). */}
+                                <TileReaction tileKey={ unique_key } />
                             </span>
                             <span className="wplus-info-name"><span className="wplus-caller-name">
                                 <UserName user_id={user_id}/>
@@ -198,8 +206,9 @@ export default memo(function GroupAudioGridItem({ unique_key, participant, enter
                                 }
 
                                 { participant.handRaised &&
-                                    <Tooltip content={ adminMode && unique_key !== 'me' ? _x('Lower Hand', 'Group Audio Chat', 'bp-better-messages') : _x('Hand Raised', 'Group Audio Chat', 'bp-better-messages') }>
-                                        <span className="wplus-hand-raised" onClick={ adminMode && unique_key !== 'me' ? () => run( 'hand', () => lowerHand( participant.identity ) ) : undefined } data-busy={ busy( 'hand' ) } style={ adminMode && unique_key !== 'me' ? { cursor: 'pointer' } : undefined }>
+                                    <Tooltip content={ lowers ? _x('Lower Hand', 'Group Audio Chat', 'bp-better-messages') : _x('Hand Raised', 'Group Audio Chat', 'bp-better-messages') }>
+                                        <span className="wplus-hand-raised" { ...( lowers ? pressable( () => run( 'hand', () => lowerHand( participant.identity ) ) ) : {} ) }
+                                            aria-label={ lowers ? _x('Lower Hand', 'Group Audio Chat', 'bp-better-messages') : undefined } data-busy={ busy( 'hand' ) } style={ lowers ? { cursor: 'pointer' } : undefined }>
                                             { glyph( 'hand', 'raisehand' ) }
                                         </span>
                                     </Tooltip>

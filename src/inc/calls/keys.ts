@@ -4,14 +4,15 @@
 // own quick keys in a page and Ctrl or Cmd with a letter is the browser's. The call screen listens (call-keys.tsx).
 // Every control of the dock and of More has one, Zoom's letter where Zoom has one. Alt+D is the address bar in Chrome
 // and Edge, so no control has it. Alt+E and Alt+F open their menu on Windows and Linux, and Firefox's menu bar has its
-// letters, but a call that listens takes them, as a page that edits documents takes Alt+F.
+// letters, but a call that listens takes them, as a page that edits documents takes Alt+F. Zoom's Alt+R records on the
+// computer, but R is the call's own recording here, so recording on the computer is L (local) and a screenshot T, Zoom's.
 
 export type CallShortcut = 'mic' | 'camera' | 'hand' | 'screen' | 'people' | 'settings' | 'leave' | 'chat' | 'expand'
-    | 'fullscreen' | 'host' | 'more' | 'pip' | 'add' | 'answer' | 'switchCamera' | 'record';
+    | 'fullscreen' | 'host' | 'more' | 'pip' | 'add' | 'answer' | 'switchCamera' | 'record' | 'recordLocal' | 'screenshot';
 
 export const SHORTCUTS: readonly CallShortcut[] = [
     'mic', 'camera', 'hand', 'screen', 'people', 'settings', 'leave', 'chat', 'expand', 'fullscreen', 'host', 'more', 'pip',
-    'add', 'answer', 'switchCamera', 'record',
+    'add', 'answer', 'switchCamera', 'record', 'recordLocal', 'screenshot',
 ];
 
 /** The letter of each, with Alt. */
@@ -33,6 +34,8 @@ export const SHORTCUT_LETTERS: Readonly<Record<CallShortcut, string>> = {
     answer: 'j',
     switchCamera: 'b',
     record: 'r',
+    recordLocal: 'l',
+    screenshot: 't',
 };
 
 /**
@@ -62,6 +65,8 @@ const DOCK_CLASSES: ReadonlyArray<[ string, CallShortcut ]> = [
     [ 'wplus-add-person', 'add' ],
     [ 'wplus-answer', 'answer' ],
     [ 'wplus-switch-camera-video', 'switchCamera' ],
+    [ 'wplus-call-record-local', 'recordLocal' ],
+    [ 'wplus-call-screenshot', 'screenshot' ],
 ];
 
 export function shortcutOfClass( className: string | undefined ): CallShortcut | null {

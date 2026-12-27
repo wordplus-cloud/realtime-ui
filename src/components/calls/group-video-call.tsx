@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import {__, _x} from "../../inc/globals.ts";
-import { moderates } from "./moderation.ts";
+import { offersHand } from "./moderation.ts";
 import DevicePanel, { ConfigureBadge, EffectsSlowNotice, JoinPrompt, NoiseAutoNotice, useConfigureCall, useDevicesBlocked, useJoinPrompt } from "./device-panel.tsx";
 import TurnOnAskPrompt from "./ask-prompt.tsx";
 import { screenShareSupport, useConfigAvailable } from "../../inc/calls/permissions.ts";
@@ -17,6 +17,7 @@ import usePendingActions from "../../inc/calls/pending.ts";
 import { Piece } from "../../pieces.tsx";
 import { CallViewContext, fullScreenItems } from "./call-view.tsx";
 import HostToasts from "./host-toasts.tsx";
+import { FreshHandsContext, useFreshHandsState } from "./fresh-hands.ts";
 import {
     ModerationPanelContext, PersonPanel, RoomPanel, hostControlsItem, lockedMicItem, roomModerated, useModerationPanel,
     useModeratorNotice,
@@ -25,6 +26,8 @@ import { PeopleColumnContext, PeoplePanel, peopleItem, peopleOf, useHandOrder, u
 import { LayoutChoiceContext, LayoutChoices, useLayoutChoice } from "./layout-choice.tsx";
 import { RecordingLayerView, RecordingPill } from "./recording.tsx";
 import { BanDialog } from "./ban-dialog.tsx";
+import { ReactionsPanel, reactionsItem, reactionsOffered, RisingReactions } from "./reactions.tsx";
+import { captureItems, LocalCaptureContext, LocalCaptureNotes, LocalCapturePill } from "./capture.tsx";
 
 /**
  * A group video call, from the CallContext: its tiles (GroupVideoGrid) and its dock. The dock holds the user's own
@@ -95,9 +98,12 @@ export default function GroupVideoCallLayout() {
         turnOnAsks
     } = useContext<CallContextInterface>( CallContext );
     const call = useContext<CallContextInterface>( CallContext );
-    // Filling the window or the screen (call-view.tsx): the chat beside the call is out of reach then.
+    // Filling the window or the screen alone (call-view.tsx): the chat beside the call is out of reach then. Not where
+    // the host's element fills them with the chat in it.
     const view = useContext( CallViewContext );
-    const expanded = view.windowed || fullScreenEnabled;
+    const chatAway = ( view.windowed || fullScreenEnabled ) && ! view.chatInWindow;
+    // Record on This Computer and Take Screenshot (capture.tsx).
+    const capture = useContext( LocalCaptureContext );
 
     const [ configOpen, setConfigOpen ] = useState( false );
     // Opened from the prompt of the join's Preview: the camera's preview and the microphone's test run from the start,
@@ -106,6 +112,8 @@ export default function GroupVideoCallLayout() {
     useEffect( () => { if ( ! configOpen ) setPreviewOnOpen( false ); }, [ configOpen ] );
     const turnOnAsk = turnOnAsks?.received ?? null;
     const [ addOpen, setAddOpen ] = useState( false );
+    // The dock's Reactions row (reactions.tsx).
+    const [ reactionsOpen, setReactionsOpen ] = useState( false );
     const { panel, from, setPanel, close: closePanel } = useModerationPanel();
     const stageRef = useRef<HTMLDivElement>( null );
     const { notice, remind } = useModeratorNotice( myMicMuted );
@@ -148,9 +156,11 @@ export default function GroupVideoCallLayout() {
     const configAvailable = useConfigAvailable();
     // A mark on Configure while the browser blocks the camera or microphone of someone who may send them: the settings
     // say why.
-    const devicesBlocked = useDevicesBlocked( true ) && canPublish;
+    const devicesBlocked = useDevicesBlocked( call.cameraAllowed !== false ) && canPublish;
     const configure = useConfigureCall();
     const [ joinPrompt, dismissJoinPrompt, holdJoinPrompt ] = useJoinPrompt( configOpen );
+    // The tiles whose hand just went up, marked for a moderator beside the hand's toast (fresh-hands.ts).
+    const freshHands = useFreshHandsState();
 
     const localParticipant = participants.has('me') ? participants.get('me') : null;
     // Someone who only listens has no tile of their own, and sends nothing to measure: connected, they read as good.
@@ -166,8 +176,9 @@ export default function GroupVideoCallLayout() {
     } );
     const allPaused = useHeld( connectionState === 'connected' && received.length > 0 && received.every( Boolean ), PAUSED_NOTICE_MS );
     const status = statusMessage || notice || ( allPaused ? _x('Your connection is weak: videos are paused, sound continues.', 'Group Video Chat', 'bp-better-messages') : '' );
-    // Someone who can't send asks to: in broadcast mode always, otherwise where the call takes raised hands.
-    const handOffered = ! canPublish && ! adminMode && ( callMode === 'broadcast' || moderates( moderation, 'raise_hand' ) );
+    // Someone who can't send asks to speak: in broadcast mode always, otherwise where the call takes raised hands; with
+    // `handsForAll` everyone may raise one, a moderator too (moderation.ts).
+    const handOffered = offersHand( call );
 
     // Only once in the call: until then nothing has said what this side may send.
     useEffect(() => {
@@ -193,10 +204,14 @@ export default function GroupVideoCallLayout() {
     }, [ myMicMuted ])
 
     return (<ModerationPanelContext.Provider value={ { panel, setPanel, from } }>
+        <FreshHandsContext.Provider value={ freshHands }>
         <LayoutChoiceContext.Provider value={ layout }>
         <PeopleColumnContext.Provider value={ people.column }>
         <div ref={ stageRef } className="wplus-group-call-container wplus-call-container" style={{display: "block"}} data-people={ people.column ? 'column' : undefined }>
         <GroupVideoGrid onStage={ people.onStage } />
+
+        {/* Reactions rising over the tiles (reactions.tsx). */}
+        <RisingReactions />
 
         <Piece name="CallStatus" props={ { layout: 'group-video', action, text: status, duration: callDurationRef?.current ?? 0 } }>
             { status && <div className="wplus-group-call-status" role="status" part="call-status">{ status }</div> }
@@ -214,6 +229,8 @@ export default function GroupVideoCallLayout() {
         {/* The recording's notice in the prompt's place, and its dialogs over it all (recording.tsx). Its REC pill is in
             the bar, beside the connection status. */}
         <RecordingLayerView audio={ false } />
+        {/* A recording on this computer saved, a screenshot taken, someone else's screenshot (capture.tsx). */}
+        <LocalCaptureNotes />
         {/* Remove and Ban from Calls' length, where the call asks for it here (an app's call). */}
         <BanDialog />
 
@@ -224,10 +241,11 @@ export default function GroupVideoCallLayout() {
         <NoiseAutoNotice />
 
             <div ref={controlsRef} className="wplus-group-call-controls-v2" part="call-controls">
-                { configOpen === true && <DevicePanel video start={ previewOnOpen || undefined } close={ () => setConfigOpen( false ) } /> }
+                { configOpen === true && <DevicePanel video={ call.cameraAllowed !== false } start={ previewOnOpen || undefined } close={ () => setConfigOpen( false ) } /> }
                 { addOpen && <AddPersonPanel close={ () => setAddOpen( false ) } /> }
                 <ConnectionStatus state={connectionState} quality={quality} jammed={ !! uploadJammed }></ConnectionStatus>
                 <RecordingPill />
+                <LocalCapturePill />
 
                 <CallDock className="wplus-group-call-controls-buttons" pinned={ 1 } menu={ connectionState === 'connected' ? <LayoutChoices /> : undefined }>
                     {/* The lean dock (asked on 2026-10-30: "lean dock, keep full screen control, host controls (only
@@ -240,9 +258,9 @@ export default function GroupVideoCallLayout() {
                         call-view.tsx. Add Person is at the top of Participants. */}
 
                     {/* Show / hide the conversation beside the call, or under it in a single column (a phone), before
-                        the call is connected too. Not while the call fills the window or the screen, which the chat
-                        is outside of. */}
-                    { ( chatToggle && ! expanded ) &&
+                        the call is connected too. Not while the call alone fills the window or the screen, which the
+                        chat is outside of; kept where the host's element fills them with the chat beside the call. */}
+                    { ( chatToggle && ! chatAway ) &&
                         <Tooltip content={ chatShown ? _x('Hide Chat', 'Call Controls', 'bp-better-messages') : _x('Show Chat', 'Call Controls', 'bp-better-messages') }>
                             <span onClick={ () => chatToggle( ( shown: boolean ) => ! shown ) } className="wplus-toggle-chat" data-active={ chatShown ? 1 : undefined }>
                                 <Icon name="thread" size={ 20 } />
@@ -282,7 +300,8 @@ export default function GroupVideoCallLayout() {
                             }
                             { ( canPublish && myMicMuted ) && lockedMicItem( remind ) }
 
-                            { canPublish && <>
+                            {/* No camera or sharing control for what the app refuses (allowed-media.ts). */}
+                            { ( canPublish && call.cameraAllowed !== false ) && <>
                                 { myCameraTrack &&
                                     <Tooltip content={_x('Disable Camera', 'Group Video Chat', 'bp-better-messages')}>
                                     <span onClick={ disableCamera } data-busy={ cameraBusy ? 1 : undefined } className="wplus-disable-video">
@@ -298,7 +317,7 @@ export default function GroupVideoCallLayout() {
                                     </Tooltip>}
                             </>}
 
-                            { ( canPublish && screenShareSupport ) &&
+                            { ( canPublish && screenShareSupport && call.screenShareAllowed !== false ) &&
                                 <>
                                     { ! myScreenVideoTrack &&
                                         <Tooltip content={_x('Share Screen', 'Group Video Chat', 'bp-better-messages')}>
@@ -335,11 +354,17 @@ export default function GroupVideoCallLayout() {
                                 }
                             </> }
 
+                            {/* An emoji to everyone in the call, viewers too (reactions.tsx). */}
+                            { reactionsOffered( call ) && reactionsItem( reactionsOpen, () => setReactionsOpen( ! reactionsOpen ) ) }
+
                             {/* Everyone in the call, as a list (people-panel.tsx). */}
                             { people.offered && peopleItem( people.open, peopleOf( participants ).size, togglePeople ) }
 
                             {/* Expand to the window, then the whole screen (call-view.tsx). */}
                             { fullScreenItems( call, view ) }
+
+                            {/* Record on This Computer and Take Screenshot, in More whatever the room (capture.tsx). */}
+                            { captureItems( capture ) }
 
                             {/* The room's rules — everyone muted, the lock, broadcast mode, every hand lowered — in one
                                 panel whose rows say what each does and whether it is on, where four bare icons were.
@@ -363,12 +388,16 @@ export default function GroupVideoCallLayout() {
                 <PeoplePanel stage={ stageRef } mode={ people.mode } type="video" hands={ hands } close={ () => people.setOpen( false ) }
                     add={ { open: addOpen, toggle: () => setAddOpen( ! addOpen ) } } /> }
 
+            {/* The emoji of the dock's Reactions, at its button (reactions.tsx). */}
+            { ( reactionsOpen && connectionState === 'connected' && reactionsOffered( call ) ) && <ReactionsPanel stage={ stageRef } close={ () => setReactionsOpen( false ) } /> }
+
             {/* The moderator's menus, at the button that opened them (moderation-panels.tsx). */}
             { ( adminMode && panel === 'room' ) && <RoomPanel stage={ stageRef } close={ closePanel } /> }
             { ( adminMode && panel !== null && panel !== 'room' ) && <PersonPanel key={ panel + from } stage={ stageRef } tileKey={ panel } type="video" from={ people.open ? from : 'tile' } close={ closePanel } /> }
         </div>
         </PeopleColumnContext.Provider>
         </LayoutChoiceContext.Provider>
+        </FreshHandsContext.Provider>
     </ModerationPanelContext.Provider>
     )
 }

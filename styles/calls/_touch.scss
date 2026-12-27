@@ -143,8 +143,8 @@
 }
 
 // The call filling the window: clear of what the screen keeps for itself. The grid takes the padding off what it lays
-// out (group-video-grid.tsx).
-.wplus-call-wrap.wplus-call-wrap--window {
+// out (group-video-grid.tsx). Not in the host's element (`--hosted`): the host pads that element the same way.
+.wplus-call-wrap.wplus-call-wrap--window:not(.wplus-call-wrap--hosted) {
     box-sizing: border-box;
     padding:
         var(--wplus-safe-area-top, 0px)

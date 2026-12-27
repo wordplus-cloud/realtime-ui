@@ -1,7 +1,3 @@
-/**
- * An id of digits as a number, any other id of text as it is, else null: at most 64 characters, none a space or a control
- * character. 0 is nobody.
- */
 export function callUserOf(raw) {
     if (typeof raw === 'number')
         return Number.isSafeInteger(raw) && raw !== 0 ? raw : null;

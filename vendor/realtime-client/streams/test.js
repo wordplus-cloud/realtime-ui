@@ -1,18 +1,6 @@
-// A test stream: a host on a site whose streams the cloud doesn't take yet goes live in this browser alone, and watches
-// it on the stream's page as its viewers will. The studio's window keeps the test (`window.wordplusLiveStreamTests`, by
-// the stream's id), and a page opened from it with window.open reads it from its opener: the same origin, so the same
-// MediaStreamTrack objects play there, with no network and no signalling. Nobody else can see it, and nothing of it
-// leaves the browser.
-//
-// The two windows share one agent, so the page calls the test's methods and the test calls the page's listener at once.
-// Nothing here uses instanceof on what the other window made, which is of another realm, and a listener that throws (a
-// page that is gone) is let go.
 export const TEST_REGISTRY = 'wordplusLiveStreamTests';
-// The most chat messages a test keeps, as a stream's chat shows its last ones.
 export const TEST_CHAT_MAX = 200;
-// The longest message, as the cloud takes them.
 const TEST_TEXT_MAX = 500;
-// The person every message of a test is from: the host, in the studio and on the page alike.
 export const TEST_IDENTITY = 'local';
 const NO_MEDIA = { camera: null, screen: null, audio: [], micMuted: true };
 const sameMedia = (a, b) => a.camera === b.camera && a.screen === b.screen && a.micMuted === b.micMuted && a.audio.length === b.audio.length && a.audio.every((t, i) => t === b.audio[i]);
@@ -24,7 +12,6 @@ export class TestFeed {
         this.endedAt = null;
         this.media = NO_MEDIA;
         this.chat = [];
-        // The pages watching it, as they come and go.
         this.watching = 0;
         this.listeners = new Set();
         this.seq = 0;
@@ -46,7 +33,6 @@ export class TestFeed {
         this.media = NO_MEDIA;
         this.tell({ type: 'change' });
     }
-    // A page watching, until the function it gets back is called (once).
     watch() {
         this.watching += 1;
         this.tell({ type: 'change' });
@@ -59,7 +45,6 @@ export class TestFeed {
             this.tell({ type: 'change' });
         };
     }
-    // A message from the host, in the studio or on the page: null for nothing to say, or once the test has ended.
     say(text) {
         const said = String(text).trim().slice(0, TEST_TEXT_MAX);
         if (!said || this.endedAt !== null)
@@ -95,7 +80,6 @@ const registry = (scope, make) => {
     scope[TEST_REGISTRY] = made;
     return made;
 };
-// The studio's test, where a page it opens finds it.
 export function publishTest(feed, scope = globalThis) {
     registry(scope, true)[feed.stream] = feed;
 }
@@ -104,8 +88,6 @@ export function withdrawTest(feed, scope = globalThis) {
     if (tests && tests[feed.stream] === feed)
         delete tests[feed.stream];
 }
-// The test of this stream in the window that opened this page, or null: none, a closed one, or another origin's, which
-// the browser keeps out of reach.
 export function openerTest(stream, scope = globalThis) {
     try {
         const opener = scope.opener;
@@ -118,12 +100,7 @@ export function openerTest(stream, scope = globalThis) {
         return null;
     }
 }
-// The browser's channel for this origin where a studio says that its test of a stream runs, and no longer does, and a
-// page asks. A page that cannot reach the studio through its opener (typed in, opened some other way, or kept apart from
-// the studio by the site's Cross-Origin-Opener-Policy) learns that a test runs, so it can say how to watch it, though it
-// cannot show it.
 export const TEST_CHANNEL = 'wplus-live-stream-test';
-// The channel, or null in a browser without one.
 export function testChannel(listen, scope = globalThis) {
     const Channel = scope.BroadcastChannel;
     if (typeof Channel !== 'function')
@@ -150,9 +127,6 @@ export function testChannel(listen, scope = globalThis) {
         close: () => channel.close()
     };
 }
-// A track of a test in the page's <video> and <audio>, attached as the RTC client's tracks are (the views call attach
-// and detach). Sound waits for the host (`silent`, the page's "Turn sound on"): the studio's microphone is in the same
-// room, and would hear itself.
 export class TestTrack {
     constructor(mediaStreamTrack, silent = false) {
         this.mediaStreamTrack = mediaStreamTrack;

@@ -331,7 +331,7 @@ export function NoiseAutoNotice() {
             <span className="wplus-call-join-prompt-icon" aria-hidden="true"><Icon name="noiseRemoval" size={ 16 } /></span>
             <span className="wplus-call-join-prompt-text">
                 <span className="wplus-call-join-prompt-title">{ _x( 'AI Noise Removal is active', 'Call Effects', 'bp-better-messages' ) }</span>
-                <span className="wplus-call-join-prompt-note">{ _x( 'It takes out typing, fans and other sounds around your voice. Turn it off if you play music or your voice breaks up.', 'Call Effects', 'bp-better-messages' ) }</span>
+                <span className="wplus-call-join-prompt-note">{ _x( 'It takes out typing, fans and other sounds around your voice. If you play music or your voice breaks up, turn it off here or anytime in Device Settings.', 'Call Effects', 'bp-better-messages' ) }</span>
             </span>
             <span className="wplus-call-ask-actions">
                 <span { ...pressable( turnOff ) } className="wplus-call-join-prompt-preview" data-part="noise-turn-off">{ _x( 'Turn Off', 'Call Effects', 'bp-better-messages' ) }</span>

@@ -156,7 +156,7 @@ it( 'joins another stream when an element is renamed', async () => {
 
 it( 'takes its view as a property too, as React sets it once the element is defined', async () => {
     // A studio page opened after the stream's player had defined the element: React set `view` as a property, and the
-    // getter alone threw "Cannot set property view … which has only a getter" (Golden Hour, 2026-10-28).
+    // getter alone threw "Cannot set property view … which has only a getter".
     const element = document.createElement( 'live-stream' ) as HTMLElement & { view: string };
     expect( () => { element.view = 'studio-page'; } ).not.toThrow();
     expect( element.getAttribute( 'view' ) ).toBe( 'studio-page' );

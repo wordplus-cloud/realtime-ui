@@ -1,0 +1,8 @@
+// The forms of the builder for a host that sets every --wplus-form-field-… colour itself, in a shadow root no page's
+// rules reach (Live Support's panel): the rules of _forms.scss and the chat's fields with no fallback to the kit's
+// tokens and no armor against a theme's rules, as chat/fields-hosted.
+
+$form-field-fallbacks: false;
+$form-field-armor: "";
+
+@import "forms";

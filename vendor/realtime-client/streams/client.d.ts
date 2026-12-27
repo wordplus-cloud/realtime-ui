@@ -1,6 +1,6 @@
-import type { createLocalScreenTracks, createLocalTracks, LocalTrack, Room, RoomOptions, Track } from "@wordplus/rtc-client";
+import type { createLocalScreenTracks, createLocalTracks, LocalTrack, Room, RoomOptions, Track, TrackPublishOptions } from "@wordplus/rtc-client";
 import { type RealtimeClient, type RealtimeOptions } from "../index.js";
-import { type Banned, type ChatMessage, type Corner, type Hand, type Layout, type Person, type Quality, type Reaction, type Role, type StreamState, type Usage, type You } from "./protocol.js";
+import { type Banned, type ChatMessage, type Corner, type EncoderRefused, type Hand, type Layout, type Person, type Quality, type Reaction, type Role, type StreamCost, type StreamState, type Usage, type You, type Detail, type Resolution } from "./protocol.js";
 import { type Media } from "./media.js";
 import { type PictureLayer, type PlaybackStats } from "./playback.js";
 import type { SendingStats } from "./playback-types.js";
@@ -32,6 +32,15 @@ export interface MediaStats {
     paused?: boolean;
     held?: boolean;
     keyframeSeconds?: number;
+    layers?: number;
+    largest?: {
+        width: number;
+        height: number;
+    };
+    smallest?: {
+        width: number;
+        height: number;
+    };
 }
 export interface Tile {
     identity: string;
@@ -43,13 +52,19 @@ export interface Tile {
     screen: Track | null;
     audio: Track[];
     micMuted: boolean;
+    screenSound?: boolean;
     speaking: boolean;
     encoder: boolean;
 }
 export interface EncoderSetup {
     url: string;
     key: string;
+    rtmp?: string;
+    rtmpMost?: Resolution;
+    refused?: EncoderRefused;
+    coming?: boolean;
 }
+export type EncoderWay = 'whip' | 'rtmp';
 export interface FloatingReaction {
     id: number;
     kind: Reaction;
@@ -70,6 +85,7 @@ export interface EasyStreamState {
     viewers: number;
     audience: number | null;
     usage: Usage | null;
+    cost: StreamCost | null;
     slow: number;
     chat: ChatMessage[];
     hands: Hand[];
@@ -85,12 +101,22 @@ export interface EasyStreamState {
         microphone: boolean;
     };
     originalSound: boolean;
+    musicStereo: boolean;
+    musicRed: boolean;
     screenSharing: boolean;
     canShareScreen: boolean;
     reactions: FloatingReaction[];
     encoder: EncoderSetup | null;
     quality: VideoChoice;
-    sendQuality: Quality;
+    sendQuality: Resolution;
+    sendDetail: Detail;
+    chosenQuality: Resolution;
+    gives: Resolution | null;
+    lowered: Resolution | null;
+    allowed: {
+        quality: Resolution;
+        detail: Detail;
+    } | null;
     topQuality: Quality;
     connection: ConnectionHealth;
     tally: Tally;
@@ -104,17 +130,23 @@ export interface EasyStreamState {
     sentHere: boolean;
     stalled: boolean;
     tooSlow: boolean;
+    pictureComing: boolean;
+    chunks: boolean;
+    behind: number | null;
+    delay: number | null;
     offline: boolean;
     test: TestState | null;
     testElsewhere: boolean;
 }
-export type GrantSource = string | (() => Promise<string>);
+export type GrantSource = string | ((signal?: AbortSignal) => Promise<string>);
 export interface EasyStreamOptions {
     cloud: string;
     grant: GrantSource;
     media?: () => Promise<Media>;
     worker?: string | null;
     video?: boolean;
+    chunks?: boolean;
+    studio?: () => boolean;
     app?: {
         name: string;
         version?: string;
@@ -133,7 +165,7 @@ export interface EasyStreamOptions {
     codecCaps?: () => Promise<CameraCodecCaps | null>;
     cameraCheck?: typeof checkedCameraChoice;
 }
-export declare function streamCameraPolicy(policy: CodecPolicy | null | undefined): CodecPolicy | null;
+export declare function streamCameraPolicy(policy: CodecPolicy | null | undefined, lines?: number): CodecPolicy | null;
 export declare function sourceTrack(track: LocalTrack): MediaStreamTrack;
 export type { CameraCodec };
 type CodecNavigator = {
@@ -155,12 +187,26 @@ type Ack = {
     ok: false;
     error: string;
 };
-export declare function screenLayers(width: number, height: number, quality: Quality): Array<{
+export declare const MUSIC_BITRATE = 96000;
+export declare const MUSIC_BITRATE_PLAIN = 128000;
+export declare function musicPublishing(stereo: boolean, red: boolean): TrackPublishOptions;
+export declare function screenTop(resolution: Resolution, detail: Detail): number;
+export declare function cameraLadder(resolution: Resolution, detail: Detail, codec: CameraCodec): {
+    top: number;
+    layers: Array<{
+        width: number;
+        height: number;
+        bitrate: number;
+    }>;
+};
+export declare function steadyScreen(track: MediaStreamTrack, least?: number, most?: number): Promise<boolean>;
+export declare function screenLayers(width: number, height: number, quality: Resolution, detail?: Detail): Array<{
     width: number;
     height: number;
+    scale: number;
     bitrate: number;
-    fps: number;
 }>;
+export declare function evenScales(width: number, height: number, middle: number): [number, number];
 export declare function canShareScreen(nav?: {
     mediaDevices?: {
         getDisplayMedia?: unknown;
@@ -189,6 +235,30 @@ export declare class EasyStreamClient {
     private watching;
     private watchRound;
     private room;
+    private chunks;
+    private playedTimer;
+    private playedEvery;
+    private playedAt;
+    private playedSending;
+    private playedClient;
+    private playedClientSaid;
+    private playedStalls;
+    private readonly playedHealth;
+    private chunksOffUntil;
+    private missingChunkTracks;
+    private checkingChunks;
+    private chunksAgain;
+    private pageDelay;
+    private toldDelay;
+    private delayTimer;
+    private chunksUnplayed;
+    private chunksWait;
+    private chunksDue;
+    private chunksWhyNotSaid;
+    private hostComing;
+    private chunksRefused;
+    private chunksUncut;
+    private readonly chunksDraw;
     private seatUrl;
     private joining;
     private connectingMedia;
@@ -198,6 +268,14 @@ export declare class EasyStreamClient {
     private screenTracks;
     private deviceIds;
     private wantedQuality;
+    private wantedDetail;
+    private cameraGave;
+    private screenAsked;
+    private screenSince;
+    private screenGives;
+    private screenLooks;
+    private saidLive;
+    private caps;
     private watchTimer;
     private reactionTimer;
     private reactionSeq;
@@ -212,26 +290,39 @@ export declare class EasyStreamClient {
     private avatar;
     private stallTimer;
     private onSight;
+    private onSound;
     private hidden;
     private hiddenTimer;
     private hiddenKept;
+    private picturesHeld;
     private readonly handheld;
     private slowTimer;
     private slowTries;
     private slowKept;
     private syncTimer;
     private joinTimer;
+    private joins;
+    private requestingJoin;
+    private joinsLost;
     private usageTimer;
     private syncing;
     private pictureHolds;
+    private readonly readySounds;
+    private readonly waitingSounds;
+    private readonly openingSounds;
     private readonly playback;
     private readonly viewerHold;
     private readonly trace;
     private played;
+    private soundWindow;
+    private soundBrokeAt;
+    private soundSettlesAt;
+    private soundFills;
     private readonly sending;
     private pixelDensity;
     private screenDensity;
     private onNetwork;
+    private onPageGone;
     private testWords;
     private testFeed;
     private testSent;
@@ -264,6 +355,15 @@ export declare class EasyStreamClient {
     private watchUsage;
     private askUsage;
     private sendQualities;
+    private seat;
+    private chosen;
+    private picturesGive;
+    private isScreen;
+    private givenBy;
+    private cameraOpened;
+    private followGiven;
+    private cameraChanged;
+    private lookAtScreen;
     private renewSeats;
     private openChat;
     private closeChat;
@@ -286,6 +386,35 @@ export declare class EasyStreamClient {
     private sentBefore;
     private resume;
     private watch;
+    private chunksUsable;
+    private hostOnlyWatches;
+    private studioHere;
+    private hostMayChunks;
+    private hostComes;
+    private hostLink;
+    private chunksPlayHere;
+    private makeChunks;
+    private startChunks;
+    private startPlayed;
+    private stopPlayed;
+    private schedulePlayed;
+    private playedSoon;
+    private sendPlayed;
+    private renewChunks;
+    private chunksMove;
+    private chunkPeople;
+    private nobodyOn;
+    private chunkStatus;
+    private watchUncut;
+    private stopUncut;
+    private chunksFailed;
+    private chunksDidNotPlay;
+    private outOfSight;
+    private chunksLater;
+    private chunksBack;
+    private playingHold;
+    private chunksPlayNow;
+    backToLive(): void;
     private connectMedia;
     private publisherRoom;
     private sendHere;
@@ -293,6 +422,7 @@ export declare class EasyStreamClient {
     private full;
     private mediaFailed;
     private wireRoom;
+    private leaveWithPage;
     private disconnectMedia;
     private pictureTooSlow;
     retryPicture(): void;
@@ -300,6 +430,7 @@ export declare class EasyStreamClient {
     private pictureOff;
     private pictureOn;
     private followSight;
+    private followSound;
     private hideLater;
     private hide;
     private unhide;
@@ -310,16 +441,36 @@ export declare class EasyStreamClient {
     private arriving;
     private bytesIn;
     private capQuality;
+    private shared;
+    private sharedLayer;
+    private shareRoom;
     private hiddenLow;
+    private openTogether;
     private holdArrivals;
     private keepEncoderOn;
     private findEncoder;
     private encoderOf;
+    private encoderWay;
+    private rtmpMost;
+    private encoderMost;
+    setEncoderWay(way: EncoderWay): void;
+    private asksKey;
+    private refusedTimer;
+    private refusedNow;
+    private encoderComes;
+    private encoderIn;
+    private declared;
     private watchingOnly;
     private ownHold;
     private baseHold;
+    private soundReady;
+    private clearWaitingSounds;
     private looked;
     private holdMoved;
+    private holdAgain;
+    private pictureSize;
+    private soundMoved;
+    private heard;
     private traceEvent;
     private countPlayed;
     private summarize;
@@ -334,6 +485,7 @@ export declare class EasyStreamClient {
     private openDevices;
     private makeTracks;
     private resolution;
+    private asksFor;
     private cameraOptions;
     private microphoneOptions;
     private microphonePublishing;
@@ -341,8 +493,24 @@ export declare class EasyStreamClient {
     listDevices(): Promise<Devices>;
     useDevice(kind: 'camera' | 'microphone', deviceId: string): Promise<boolean>;
     setOriginalSound(on: boolean): Promise<boolean>;
+    setMusicSound(choice: {
+        stereo?: boolean;
+        red?: boolean;
+    }): Promise<{
+        stereo: boolean;
+        red: boolean;
+    }>;
+    private soundChanges;
+    private soundChange;
+    private sendAgain;
+    private settingsTraced;
+    private settingsTracedAt;
+    private traceSettings;
+    private reopenMicrophone;
     flipCamera(): Promise<void>;
     localMedia(kind: 'audio' | 'video'): MediaStreamTrack | null;
+    sendingSound(): MediaStreamTrack[];
+    holdPictures(on: boolean): void;
     deviceTrack(kind: 'camera' | 'microphone'): LocalTrack | null;
     sendingStats(): Promise<MediaStats | null>;
     private lastDecoded;
@@ -350,6 +518,7 @@ export declare class EasyStreamClient {
     encoderStats(): Promise<MediaStats | null>;
     private keyframeSeconds;
     private cameraPublishing;
+    private captureLines;
     private codecChoice;
     private cameraWatch;
     private watchCamera;
@@ -362,7 +531,10 @@ export declare class EasyStreamClient {
         camera?: boolean;
         microphone?: boolean;
     }): Promise<void>;
-    setSendQuality(quality: Quality): Promise<Quality>;
+    setSendQuality(quality: Resolution): Promise<Resolution>;
+    setSendDetail(detail: Detail): Promise<Detail>;
+    private choiceSince;
+    private encoderChoice;
     goLive(): Promise<Ack>;
     private goLiveNow;
     useEncoder(renew?: boolean): Promise<Ack>;
@@ -386,6 +558,19 @@ export declare class EasyStreamClient {
     setMicrophone(on: boolean): Promise<void>;
     private setDevice;
     setScreenShare(on: boolean): Promise<boolean>;
+    private screenTimer;
+    private followScreen;
+    private unfollowScreen;
+    private fitScreen;
+    private pictures;
+    private askScreen;
+    private bringDown;
+    private holdTall;
+    private tallTimers;
+    private followTall;
+    private fitCamera;
+    private sentWatch;
+    private watchSent;
     private stopScreenTracks;
     private stopScreen;
     invite(identity: string): Promise<Ack>;
@@ -412,7 +597,9 @@ export declare class EasyStreamClient {
     }>;
     unban(identity: string): Promise<Ack>;
     clearChat(): Promise<Ack>;
-    people(): Promise<Ack & {
+    people(options?: {
+        everyone?: boolean;
+    }): Promise<Ack & {
         people?: Person[];
         watching?: number;
     }>;
@@ -421,6 +608,9 @@ export declare class EasyStreamClient {
     muteGuest(identity: string): Promise<Ack>;
     react(kind: Reaction): void;
     setQuality(quality: VideoChoice): void;
+    setDelay(delay: number | null): void;
+    private heardDelay;
+    private keepDelay;
     private capAll;
     startAudio(): Promise<void>;
     private live;

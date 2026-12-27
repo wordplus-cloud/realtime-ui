@@ -163,8 +163,12 @@
         font-variant-numeric: tabular-nums;
     }
 
+    // Refused, it says why in full, wrapping under the name: what is wrong and
+    // what size is allowed is what the person has to read, never cut to "beans.mov cann…".
     .wplus-staged-chip[data-status="error"] & {
         color: rgba(var(--wplus-color-recording), 1);
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 }
 

@@ -184,6 +184,10 @@ $wplus-cells-list: (wlist, mob-list, mob-tabs);
   --wplus-color-danger-bg: 248, 215, 218;
   --wplus-color-info: 13, 110, 253;
   --wplus-color-info-bg: 207, 244, 252;
+  // The worded Send of a note only the team reads (ComposerRow's sendTone
+  // "note"): a deep amber on the yellow box, white words at 5.6 to 1.
+  --wplus-color-note-send: 138, 90, 0;
+  --wplus-color-note-send-text: 255, 255, 255;
   // Toast fills. A toast is a solid card floating over the page and its
   // text is white, so these are picked for that contrast and stay the
   // same in both themes: the status tokens above are tuned for icons and
@@ -606,6 +610,8 @@ $wplus-zone-colors: (
   --wplus-color-warning-bg: 78, 49, 8;
   --wplus-color-danger-bg: 78, 18, 24;
   --wplus-color-info-bg: 8, 49, 78;
+  --wplus-color-note-send: 234, 179, 8;
+  --wplus-color-note-send-text: 24, 24, 27;
 
   // bubbles
   --wplus-color-bubble-other-bg: 38, 50, 82;

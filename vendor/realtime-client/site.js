@@ -1,27 +1,82 @@
-/**
- * How a page asks the site's own routes: the rooms' auth and keys, and the calls (the PHP package's
- * `wordplus/v1/realtime/auth`, `/keys` and `/calls`). A POST of JSON, with the visitor every WordPlus plugin on the
- * site shares (visitor.ts) and the route's own headers last, so a plugin's header of the same name stands over it.
- *
- * - **On the site's own pages:** with the page's cookies (`same-origin`), which WordPress's REST nonce goes with.
- * - **On another website** (`embedded`, a chat on websites outside WordPress): the site's absolute address alone, as a
- *   relative one would ask the other website and hand it the visitor's token; and never a cookie, which the site's
- *   answer to another origin never allows (the PHP package's WordPlus_Realtime_Cors).
- */
 import { visitorHeaders } from './visitor.js';
-/** Whether `url` is an absolute https or http address, which a page on another website may ask. */
 export function absoluteUrl(url) {
     return /^https?:\/\/[^/?#\s]+/i.test(url);
 }
-/** The route asked as the page's place says: rejects with `not_absolute` for a relative address on another website. */
-export function siteRequest(options, route, body) {
+const NONCE_HEADER = 'x-wp-nonce';
+const NONCE_SHAPE = /^[a-f0-9]{10}$/;
+const RETRY_AFTER_MS = 60000;
+const replaced = new Map();
+let refreshing = null;
+let failedAt = 0;
+function nonceKey(headers) {
+    if (!headers)
+        return null;
+    return Object.keys(headers).find((name) => name.toLowerCase() === NONCE_HEADER) ?? null;
+}
+function currentHeaders(route) {
+    const key = nonceKey(route.headers);
+    if (!key || !route.headers)
+        return route.headers;
+    let nonce = route.headers[key];
+    for (let i = 0; i < 10 && replaced.has(nonce); i++)
+        nonce = replaced.get(nonce);
+    if (nonce !== route.headers[key])
+        route.headers[key] = nonce;
+    return route.headers;
+}
+async function refusedNonce(res) {
+    if (res.status !== 403)
+        return false;
+    const body = (await res.clone().json().catch(() => null));
+    return body?.code === 'rest_cookie_invalid_nonce';
+}
+async function freshNonce(url, refused) {
+    if (replaced.has(refused))
+        return replaced.get(refused);
+    if (Date.now() - failedAt < RETRY_AFTER_MS)
+        return null;
+    refreshing ?? (refreshing = (async () => {
+        try {
+            const res = await fetch(url, { credentials: 'same-origin' });
+            const text = res.ok ? (await res.text()).trim() : '';
+            return NONCE_SHAPE.test(text) ? text : null;
+        }
+        catch {
+            return null;
+        }
+    })().finally(() => {
+        refreshing = null;
+    }));
+    const nonce = await refreshing;
+    if (nonce === null)
+        failedAt = Date.now();
+    else if (nonce !== refused)
+        replaced.set(refused, nonce);
+    return nonce !== refused ? nonce : null;
+}
+export async function siteRequest(options, route, body) {
     const embedded = !!options.embedded;
     if (embedded && !absoluteUrl(route.endpoint))
-        return Promise.reject(new Error('not_absolute'));
-    return fetch(route.endpoint, {
+        throw new Error('not_absolute');
+    const send = () => fetch(route.endpoint, {
         method: 'POST',
         credentials: embedded ? 'omit' : 'same-origin',
-        headers: { 'Content-Type': 'application/json', ...visitorHeaders(options.visitor), ...route.headers },
+        headers: { 'Content-Type': 'application/json', ...visitorHeaders(options.visitor), ...currentHeaders(route) },
         body: JSON.stringify(body),
     });
+    const key = nonceKey(route.headers);
+    const sent = key ? (currentHeaders(route)?.[key] ?? '') : '';
+    const res = await send();
+    if (embedded || !route.nonce || !key || !(await refusedNonce(res)))
+        return res;
+    const fresh = await freshNonce(route.nonce, sent);
+    if (fresh === null)
+        return res;
+    route.headers[key] = fresh;
+    return send();
+}
+export function resetNonces() {
+    replaced.clear();
+    refreshing = null;
+    failedAt = 0;
 }

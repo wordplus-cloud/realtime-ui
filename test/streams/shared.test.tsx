@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import {EasyStreamApp, EasyStreamProvider} from "../../src/components/streams/index.ts";
 import {MenuButton, MenuItem} from "../../src/components/streams/menu.tsx";
 import {fakeClient} from "./fake.tsx";
@@ -90,6 +90,45 @@ describe( 'the WordPlus SDK\'s shared parts', () => {
         expect( handle.close ).toHaveBeenCalledTimes( 1 );
     } );
 
+    it( 'hands the SDK\'s menus a point for the menu as wide as they let it be, so it opens where it stays', () => {
+        // Safari on an iPhone, 2026-12-11: measured at its stylesheet's 280px cap, the Settings menu was handed a point
+        // for a menu 280 wide; given the window less its edges, it grew to its 352, ran past the window and slid back
+        // in a frame at a time. The button's end at 540; the menu 352 wide where the cap lets it, else 280.
+        const saved = {
+            rect: Object.getOwnPropertyDescriptor( Element.prototype, 'getBoundingClientRect' ),
+            width: Object.getOwnPropertyDescriptor( proto, 'offsetWidth' )
+        };
+        Object.defineProperty( Element.prototype, 'getBoundingClientRect', {
+            configurable: true,
+            value(){
+                return this.classList?.contains( 'wplus-live-stream-menu__button' )
+                    ? { top: 600, bottom: 636, left: 504, right: 540, width: 36, height: 36, x: 504, y: 600 }
+                    : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 };
+            }
+        } );
+        Object.defineProperty( proto, 'offsetWidth', { configurable: true, get(){ return this.getAttribute?.( 'role' ) === 'menu' ? Math.min( 352, parseFloat( this.style.maxWidth ) || 280 ) : 0; } } );
+
+        try {
+            const open = vi.fn( () => ( { place: vi.fn(), close: vi.fn() } ) );
+            page.wordplusMenus = { open };
+            page.wordplusTooltips = { watch: () => () => {} };
+            tree(
+                <MenuButton icon="sliders" label="Settings">
+                    { ( close ) => <MenuItem onSelect={ close }>Statistics</MenuItem> }
+                </MenuButton>
+            );
+            fireEvent.click( screen.getByLabelText( 'Settings' ) );
+
+            const [ menu, options ] = open.mock.calls[0] as unknown as [ HTMLElement, Record<string, any> ];
+            const wide = ( document.documentElement.clientWidth || window.innerWidth ) - 16;
+            expect( menu.style.maxWidth ).toBe( wide + 'px' );
+            expect( [ options.x, options.y ] ).toEqual( [ 540 - 352, 600 - 8 ] );
+        } finally {
+            if( saved.rect ) Object.defineProperty( Element.prototype, 'getBoundingClientRect', saved.rect );
+            if( saved.width ) Object.defineProperty( proto, 'offsetWidth', saved.width ); else delete proto.offsetWidth;
+        }
+    } );
+
     it( 'keeps its own where the browser has no popovers, whose top layer shows over the player in full screen', () => {
         delete proto.showPopover;
         const watch = vi.fn( () => () => {} );
@@ -150,6 +189,88 @@ describe( 'the WordPlus SDK\'s shared parts', () => {
         await act( async () => { fireEvent.click( button ); } );
         app.unmount();
         expect( closed ).toHaveBeenCalledTimes( 2 );
+    } );
+
+    it( 'opens the SDK\'s picker for any emoji in full screen from the bar\'s Reactions, the menu closed first, so that what is picked is sent', async () => {
+        let full : Element | null = null;
+        Object.defineProperty( document, 'fullscreenEnabled', { configurable: true, value: true } );
+        Object.defineProperty( document, 'fullscreenElement', { configurable: true, get: () => full } );
+        Element.prototype.requestFullscreen = async function( this : Element ){
+            full = this;
+            document.dispatchEvent( new Event( 'fullscreenchange' ) );
+        } as any;
+        const closed = vi.fn();
+        let options : Record<string, any> = {};
+        const open = vi.fn( async ( o : Record<string, any> ) => {
+            options = o;
+            return () => { closed(); o.onClose(); };
+        } );
+        page.wordplusPickers = { open };
+        page.wordplusPickersConfig = {};
+
+        try {
+            const track = ( id : string ) => ( { attach: vi.fn(), detach: vi.fn(), sid: 'TR_' + id, mediaStreamTrack: { id } } ) as any;
+            const { asClient, client } = fakeClient( {
+                stream: { id: 's', state: 'live', started_at: Date.now() - 60_000, ended_at: null },
+                media: 'live',
+                tiles: [ { identity: 'u:1', name: 'Maya Lee', role: 'host', local: false, camera: track( 'v' ), screen: null, audio: [ track( 'a' ) ], micMuted: false, speaking: false, encoder: false } ]
+            } );
+            const { container } = render( <EasyStreamApp client={ asClient } appearance={ { reactions: [ '🔥' ], anyEmoji: true } } /> );
+            await act( async () => { fireEvent.click( screen.getByLabelText( 'Full screen' ) ); } );
+            const reactions = container.querySelector<HTMLButtonElement>( '.wplus-live-stream-bar button[aria-label="Reactions"]' )!;
+            fireEvent.click( reactions );
+            const more = within( screen.getByRole( 'menu' ) ).getByLabelText( 'More reactions' );
+
+            // Opened in the menu, the picker went with it at the press that picked (the picker is not the menu's).
+            await act( async () => { fireEvent.click( more ); } );
+            expect( screen.queryByRole( 'menu' ) ).toBeNull();
+            expect( open ).toHaveBeenCalledTimes( 1 );
+            expect( options.anchor ).toBe( reactions );
+            expect( options.dark, 'dark over the picture, whatever the theme' ).toBe( true );
+            act( () => { options.onInsert( '🎉' ); } );
+            act( () => { options.onInsert( '🦄' ); } );
+            expect( client.react ).toHaveBeenCalledWith( '🎉' );
+            expect( client.react ).toHaveBeenCalledWith( '🦄' );
+            expect( closed ).not.toHaveBeenCalled();
+        } finally {
+            delete ( document as any ).fullscreenEnabled;
+            delete ( document as any ).fullscreenElement;
+            delete ( Element.prototype as any ).requestFullscreen;
+        }
+    } );
+
+    it( 'opens the chat\'s picker in the light theme light beside the picture, and dark over it', async () => {
+        let full : Element | null = null;
+        Object.defineProperty( document, 'fullscreenEnabled', { configurable: true, value: true } );
+        Object.defineProperty( document, 'fullscreenElement', { configurable: true, get: () => full } );
+        Element.prototype.requestFullscreen = async function( this : Element ){
+            full = this;
+            document.dispatchEvent( new Event( 'fullscreenchange' ) );
+        } as any;
+        const seen : boolean[] = [];
+        page.wordplusPickers = { open: vi.fn( async ( o : Record<string, any> ) => { seen.push( o.dark ); return () => o.onClose(); } ) };
+        page.wordplusPickersConfig = {};
+
+        try {
+            const track = ( id : string ) => ( { attach: vi.fn(), detach: vi.fn(), sid: 'TR_' + id, mediaStreamTrack: { id } } ) as any;
+            const { asClient } = fakeClient( {
+                stream: { id: 's', state: 'live', started_at: Date.now() - 60_000, ended_at: null },
+                media: 'live',
+                tiles: [ { identity: 'u:1', name: 'Maya Lee', role: 'host', local: false, camera: track( 'v' ), screen: null, audio: [ track( 'a' ) ], micMuted: false, speaking: false, encoder: false } ]
+            } );
+            const { container } = render( <EasyStreamApp client={ asClient } appearance={ { theme: 'light', chat: 'over' } } /> );
+            const emoji = () => container.querySelector<HTMLButtonElement>( '.wplus-live-stream-app__side button[aria-label="Emoji"]' )!;
+            await act( async () => { fireEvent.click( emoji() ); } );
+            fireEvent.click( emoji() );
+            await act( async () => { fireEvent.click( screen.getByLabelText( 'Full screen' ) ); } );
+            expect( container.querySelector( '.wplus-live-stream-theme' )!.className ).toContain( 'wplus-live-stream-theme--chat-on-picture' );
+            await act( async () => { fireEvent.click( emoji() ); } );
+            expect( seen ).toEqual( [ false, true ] );
+        } finally {
+            delete ( document as any ).fullscreenEnabled;
+            delete ( document as any ).fullscreenElement;
+            delete ( Element.prototype as any ).requestFullscreen;
+        }
     } );
 
     it( 'keeps the chat\'s own few emoji where the SDK\'s picker can\'t load', async () => {

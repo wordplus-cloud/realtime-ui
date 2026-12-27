@@ -60,6 +60,11 @@ export const CALL_ICONS = {
     tune:          "M21 4h-7|M10 4H3|M21 12h-9|M8 12H3|M21 20h-5|M12 20H3|M14 2v4|M8 10v4|M16 18v4",
     // Recording (Host Controls' Record): Lucide's circle-dot.
     record:        "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|*M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+    // Recording on this computer (local-capture.ts): a screen on its stand with the recording's dot, as a live stream's
+    // studio draws Record to computer.
+    recordLocal:   "M5.5 4.5h13a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 14V6a1.5 1.5 0 0 1 1.5-1.5z|M2 19.5h20|*M12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    // A screenshot of the call: the corners of a frame round a lens, as a live stream's studio draws Screenshot.
+    screenshot:    "M3.5 8V5.5a2 2 0 0 1 2-2H8M16 3.5h2.5a2 2 0 0 1 2 2V8M20.5 16v2.5a2 2 0 0 1-2 2H16M8 20.5H5.5a2 2 0 0 1-2-2V16|M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
     // Something of the person's own to mend (their upload jammed, on the connection badge): Lucide's triangle-alert.
     warning:       "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3|M12 9v4|M12 17h.01",
 } as const;

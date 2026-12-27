@@ -37,7 +37,7 @@ const presence = ( await Promise.all( [ 'styles/presence/_presence.scss', 'style
 // The chat's stylesheets use the tokens' mixins (wplus-zone-surface), which Better Messages' stylesheet has in scope
 // from its own _tokens.scss before it imports them (its build reads `wplus-` as its own `bm-`): here they get the
 // package's copy's mixins first, and nothing else of it (a mixin writes nothing until it is included).
-const chat = ( await Promise.all( [ 'chat/messages', 'chat/reactions', 'chat/composer', 'chat/attachments', 'chat/chat' ].map( ( part ) => compilePart( part ) ) ) ).join( '\n' );
+const chat = ( await Promise.all( [ 'chat/messages', 'chat/system-line', 'chat/reactions', 'chat/composer', 'chat/attachments', 'chat/fields', 'chat/chat' ].map( ( part ) => compilePart( part ) ) ) ).join( '\n' );
 const chrome = await compile( 'styles/_elements.scss' );
 const tokens = await compile( 'styles/_tokens.scss' );
 
@@ -62,6 +62,9 @@ writeFileSync( join( root, 'dist/recording.css' ), recordingCss );
 // The polls' stylesheet, for the polls' script alone, with the tokens it reads.
 const polls = await compile( 'styles/polls/_polls.scss' );
 writeFileSync( join( root, 'dist/polls.css' ), usedTokens( tokens, polls ) + '\n' + polls );
+// The forms of the builder's, for the forms' script alone: the chat's fields inside it, with the tokens they read.
+const forms = await compilePart( 'forms/forms' );
+writeFileSync( join( root, 'dist/forms.css' ), usedTokens( tokens, forms ) + '\n' + forms );
 
 // In a shadow root there is no :root, and no body to read a theme from: the tokens go on the host. The script carries
 // it as text, its white space taken out (13% of it), nothing else changed.
@@ -81,6 +84,10 @@ await build( {
         testing: join( root, 'src/testing.ts' ), elements: join( root, 'src/elements.tsx' ),
         streams: join( root, 'src/streams.ts' ), recording: join( root, 'src/recording.ts' ),
         polls: join( root, 'src/polls.ts' ),
+        // The forms of the builder: their rules, their fields and the form drawn.
+        forms: join( root, 'src/forms.ts' ),
+        // The files' rules with no React, for a page that draws the kit's files with no framework.
+        files: join( root, 'src/files.ts' ),
     },
     outdir: join( root, 'dist' ),
     splitting: true,
@@ -194,7 +201,70 @@ if ( engineInputs.length ) throw new Error( `realtime-ui-streams.min.js takes in
 // languages (45.9 KB more, 851.0 KB in all, against 805.1 KB at ae91853), and 860,000 until a host on a site the cloud
 // does not take yet could start a test stream and watch it on the stream's page (test-stream.tsx), the page saying how
 // to watch it where it cannot reach the studio, in the eight languages (35.2 KB more, 886.2 KB in all, against 851.0 KB
-// at f5daf0e, most of it the twenty strings keyed by their English in each language). The one for calls was 800,000 until a call could show in the page
+// at f5daf0e, most of it the twenty strings keyed by their English in each language), and 900,000 until the studio
+// said when OBS sends its picture in one size, in the eight languages (7.6 KB more, 904.4 KB in all, against 896.8 KB
+// at 9e15bfe, nearly all of it the one sentence keyed by its English in each language), and still 920,000 with the
+// chat joined to the player or laid over the picture, a Better Messages room with it (11.6 KB more of stylesheet,
+// 916.0 KB in all, against 904.4 KB at 6b1471c), and 930,000 until a Better Messages room over the picture in the full
+// screen took the look of the stream's own chat there (5.4 KB more of stylesheet, 925.4 KB in all, against 920.0 KB at
+// 0e47e0d), and 935,000 since any emoji picked from the full screen's Reactions is sent (useSharedPicker) and an upright
+// picture keeps its cap with the chat joined to it or over it, whose three rules took it 23 bytes past 930,000 (930.0 KB
+// in all). On live-stream/phone-chat it was 935,000 since the chat may have a place of its own on a phone, over a tall
+// player or under the picture (2.6 KB more, 930.7 KB in all, against 928.1 KB at 6d30768), 940,000 since typing on a
+// phone keeps the picture and the newest messages above the keyboard and the controls stand over the picture there
+// (keyboard.ts, 4.4 KB more, 935.1 KB in all, at 9dd079e), and 945,000 since the keyboard's tap is taken over and the
+// chat glides with it, the picture's overlays stand at its foot and the emoji picker leaves a touch screen to its
+// keyboard (940.5 KB in all). Merged into main beside 0.2.3's fixes, 944.3 KB in all, under that 945,000. And 947,000
+// since a finger scrolls the chat over the picture on an iPhone and the stage says when that chat stands below the
+// picture, its stylesheet rules and its measure (1.2 KB more, 946.1 KB in all, against 944.8 KB at 90c61c1). And
+// 950,000 since a ready layout of the Live stream block joins the chat to the player where the site joins them, its
+// stylesheet rules and the chat's measure of the picture (3.1 KB more, 949.2 KB in all, against 946.1 KB at 2b638f2).
+// And 951,000 since what the page opens over the player in full screen is lifted over it, a reaction strip of a chat
+// beside the stream (useLiftOver, 1.1 KB more, 950.3 KB in all, against 949.2 KB at 99dd3c6). And 961,000 since each
+// screen places the chat on its own (a computer's page and full screen, a phone's page and full screen, onScreen()), the
+// chat joins the player below it as beside it, and a computer's page shows the details above the player and the chat or
+// in the player, with Share in its bar, their stylesheet rules and the preview's full screen (9.5 KB more, 959.8 KB in
+// all, against 950.3 KB at 33dab09). And 963,000 since the details go in the player only over the picture, can be
+// hidden with the reactions then in the player's bar, and a full screen with the chat over a picture narrower than the
+// screen keeps both in its middle, their stylesheet rules (2.4 KB more, 962.2 KB in all, against 959.8 KB). And 965,000
+// since a computer's chat over the picture goes down into the controls' room while they rest, which stay up while it
+// is typed in (1.3 KB more, 963.5 KB in all, against 962.2 KB at 1dde7e2). And 972,000 since a Better Messages room over
+// the picture keeps its messages' actions at the end of the line and its gate, a guest's line and a closed field on the
+// picture, and a phone's controls stand at the top over an upright picture, their stylesheet rules, each under the
+// full screen's long selector (6.9 KB more, 971.3 KB in all, against 964.4 KB at 8be7b16). And 974,000 since a deleted
+// message there, or one the browser cannot read, stands as the others with no bubble and no time (0.6 KB more, 972.6 KB
+// in all, against 971.3 KB at 3ef4a53). And 976,000 since a phone's controls over an upright picture show under the chat,
+// which stands on them, its name, camera and reactions rising with it, the field's focus resting them, and the room's
+// avatars hold their size (1.0 KB more, 975.0 KB in all, against 974.0 KB at a92ade2). And 978,000 since a room under
+// the picture in a full screen has the dark line it has beside it, and a phone's full screen hides the room's header
+// (976,059 bytes in all, over 976,000 by 59, at 9c2aed9). And 980,000 since a phone's full screen holds the page under it
+// still, a Better Messages room's composer glides with the keyboard both ways, 16px off it, the screen under the room in
+// the room's colour, and a phone held sideways lowers the chat over the picture as the controls rest (978,524 bytes in
+// all, over 978,000 by 524, after 95dfc0c). And 982,000 since Send in the stream's own chat lets a phone's keyboard go
+// with the message, as a Better Messages room's Send does, and a phone held sideways in full screen gives the chat over
+// the picture the height up to the badges with a short fade, in both chats (980,523 bytes in all, over 980,000 by 523,
+// after 84d3589), there growing into the controls' room as they rest (981,733 bytes in all). And 984,000 since a
+// viewer watching in chunks who fell more than 4 s behind live has Back to live in the Live badge's place, its rule and
+// its words in the eight languages (1.7 KB more, 983,404 bytes in all, against 981,733 at 795d6ae). And 986,000 since
+// the statistics of a viewer in chunks say how far behind live it plays, in the eight languages, and leave out the rows
+// HTTPS has nothing for (984,655 bytes in all, over 984,000 by 655, after 5acaa05). And 988,000 since the column of a
+// player joined to its chat stays out of the way with the chat hidden, on the page, in the full screen with the chat
+// over the picture and in a ready layout, so an iPhone no longer draws the picture black at Hide chat and Show chat
+// (1,136 bytes more, 986,761 bytes in all, against 985,625 at 87bb0f8). And 996,000 since the studio page lists who is
+// watching on a Viewers tab of its own, which how many watch opens, and a moderator's list of who is here has the chat's
+// guests and the visitors after the signed-in, in the eight languages (7,470 bytes more, 994,224 bytes in all, against
+// 986,754 at 13ad052). And 1,030,000 since the host's studio takes a screenshot of the stream and records it on the
+// host's own computer, its stage drawn on a canvas as viewers see it with everyone's sound mixed in (local-capture.ts,
+// 12.9 KB, and its buttons and note, 4.7 KB), in the eight languages (12.3 KB of words): 32,685 bytes more, 1,026,909
+// bytes in all, against 994,224 at 66453da. And 1,040,000 since the bar holds one Record opening the site's recording
+// and this computer's, its REC chip among the figures and Screenshot over the picture, with the menu's chevron, notes
+// and disabled items, in the eight languages: 5,839 bytes more, 1,033,117 in all, against 1,027,278 at ce591dc.
+// And 1,050,000 since the studio offers music in stereo or not and with loss protection or not, with Music chosen or
+// a screen shared, each switch with its line, in the eight languages: 10,231 bytes more, 1,043,435 in all, against
+// 1,033,204 at cb18728. And 1,060,000 since the menu of Sound changes them while live, and the statistics show the
+// host what they chose (Your settings) and each sound as it goes out, a shared screen's beside the microphone, with its
+// channels, RED and cap, in the eight languages: 9,888 bytes more, 1,053,323 in all, against 1,043,435 at d305ebd.
+// The one for calls was 800,000 until a call could show in the page
 // (<call-spot>) and in its chat (<chat-room to call>), with the chat's bar for the other person (10 KB more, 805 KB in
 // all), and 820,000 until a spot could join its meeting with the camera and microphone off or as `join-with` says, and
 // the call screen said Turn sound on where the browser held the others' sound back, in the eight languages (2.2 KB
@@ -235,12 +305,51 @@ if ( engineInputs.length ) throw new Error( `realtime-ui-streams.min.js takes in
 // words), 1,185.5 KB in all, against the build before (1,126.4 KB). And 1,200,000 until everyone else could be told by
 // REC alone, the notice had Do Not Show Again and said nothing of who watches where only the site keeps a recording,
 // and the start's confirm listed an audio call's picture in its own layout, in the eight languages (4.0 KB more,
-// 1,200.5 KB in all, against 1,196.4 KB at 7a608da).
+// 1,200.5 KB in all, against 1,196.4 KB at 7a608da). And 1,210,000 until main's 1.2.0 (group call moderation and AI
+// Noise Removal by the app's default, 1,195.8 KB, 27.0 KB over their base f97aa56 at 1,168.8 KB) met `shared`'s chat
+// parts for Live Support (the form fields, an event as one quiet line, Send with its word and its split, the typing
+// status, 1,184.3 KB at 5ff46e0, 15.4 KB over the same base): 1,211.3 KB in all, the two sums and nothing more. And
+// 1,220,000 until a call had emoji reactions: Reactions on the dock with the emoji the app offers and More Reactions,
+// each rising over the stage with the sender's name and showing on their tile, in the eight languages (8.7 KB more,
+// 1,223.4 KB in all, against 1,214.7 KB at 8fbde02, the live streams' script unchanged). And 1,230,000 until a call
+// could be recorded and photographed on the user's own computer, as a live stream can (Record on This Computer and Take
+// Screenshot in More, their REC beside the site's, the notes): the recorder shared with the live streams
+// (capture/media-capture.ts 8.4 KB, the worker's beat moved out of src/effects for it 0.4 KB), the call's layout and
+// recorder (calls/local-capture.ts 5.0 KB), its controls (calls/capture.tsx 7.4 KB), 2.3 KB of stylesheet and 18.8 KB
+// of words in the eight languages, 43.0 KB over 8fbde02 on its own branch (1,257.7 KB against 1,214.7 KB, measured file
+// by file from both builds' metafiles), 1,266.9 KB in all with the reactions. And 1,270,000 until the personal
+// Hide Reactions switch and room and participant controls in eight languages (1,275.2 KB in all). And 1,280,000 until
+// the chat beside an expanded call: the host's element over the page with the call in it, on Full Screen too, and what
+// the page opens lifted over it (calls/call-screen.tsx, call-view.tsx, inc/lift-over.ts shared with the live streams'
+// player), 2.2 KB (1,280.9 KB in all, against 1,278.6 KB at 8c23c2d; the streams' script 0.3 KB, 1,059.6 KB). And 1,285,000 until
+// the others could be asked before a call is recorded on someone's computer: the recorder's card with each answer and
+// Start Recording, the question to everyone else, and their answer changed from REC (calls/capture-ask.tsx 6.0 KB,
+// calls/capture.tsx 2.8 KB more, 4.5 KB of stylesheet, 35.8 KB of words in the eight languages), 49.6 KB over d173ef0
+// (1,331.2 KB in all, against 1,281.6 KB, measured file by file from both builds' metafiles). And the streams'
+// 1,060,000 until one tap was enough for every sound of a stream in Safari, with spare sound elements made in it
+// (streams/media.tsx), 0.7 KB (1,060.5 KB in all, against 1,059.7 KB at 50914c1). On live-stream/quality-tiers,
+// 1,090,000 since the studio offers the resolution and the detail to send, greying what the
+// site does not allow, OBS held to the band chosen: 22.7 KB more (1,083.3 KB in all, against 1,060.6 KB at d173ef0,
+// measured file by file from both builds' metafiles), 19.6 KB of it the new words in the eight languages, 3.1 KB of it
+// the studio, its statistics and its capture. And 1,135,000 since the studio says what a stream costs as it runs, for a
+// host the site tells it (cost.tsx): 42.4 KB more (1,130.9 KB in all, against 1,088.4 KB at a3ec23d), 26.2 KB of it
+// words in the eight languages, the rest the chip and its card with their stylesheet, 10.8 KB more gzipped. And 1,175,000 since
+// the studio takes an app or device that sends RTMP where the cloud does, with its steps and why one was turned away
+// (encoder-app.ts): 39.3 KB more (1,170.2 KB in all, against 1,130.9 KB at b0f3590), 35.7 KB of it words in the eight languages.
+// And 1,194,000 since the card has a row for each thing that takes credits and names the quality a viewer is counted in,
+// and a resolution above the camera's can be chosen (cost.tsx, studio.tsx): 16.8 KB more (1,187.0 KB in all, against
+// 1,170.2 KB at fb2cc94), most of it their words.
+// And 1,203,000 since a host chooses how far behind live viewers watch (studio.tsx, DelayChoice): 7.2 KB more, most of it
+// words (15.9 KB as the slider it was at first).
+// And 1,245,000 since an app over RTMP has its steps, its price and what it is doing (encoder-steps.tsx), and the studio says
+// "Stream from OBS or another app": 1,240.4 KB in all, some 23 KB of it these words in the eight languages.
+// And 1,255,000 since what a recording takes is said with its transcript and with a shared screen saved as a video of its own
+// (recording.tsx), 1,245.4 KB in all, most of what it adds these words in the eight languages.
 // The recording player's own script is React with the player, its stylesheet and its words in the eight languages:
 // 268.6 KB (86.3 KB gzipped) when it came, React DOM 176 KB of it, the player and transcript 15 KB. And 280,000 until its
 // row went away while it played with nothing moving, it drew the captions itself above the row, and full screen took the
 // host's dark scheme, with Exit full screen in the eight languages (5.1 KB more, 284.5 KB in all, against 279.4 KB).
-const BUDGETS = { 'realtime-ui.min.js': 1_210_000, 'realtime-ui-streams.min.js': 900_000, 'realtime-ui-recording.min.js': 290_000 };
+const BUDGETS = { 'realtime-ui.min.js': 1_335_000,'realtime-ui-streams.min.js': 1_255_000, 'realtime-ui-recording.min.js': 290_000 };
 for ( const [ file, most ] of Object.entries( BUDGETS ) ) {
     const size = statSync( join( root, 'dist', file ) ).size;
     if ( size > most ) throw new Error( `dist/${ file } is ${ size } bytes, over its ${ most }. Nothing more was built.` );

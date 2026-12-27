@@ -1,9 +1,10 @@
 import React, { createRef } from 'react';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ComposerRow, DaySeparator, EmptyThread, MessageBody, MessageMeta, MessageStack, MessageText, MetaPieces, ReactionPicker, ReactionPill,
-    ReactionPills, StatusTick, SystemRow, UnreadDivider, configureUi, decodeReaction, encodeReaction,
+    ReactionPills, SendButton, StatusTick, SystemRow, UnreadDivider, configureUi, decodeReaction, encodeReaction,
+    type SendOptions,
 } from '../src/index.ts';
 import { emojiText } from '../src/components/chat/reactions.tsx';
 import { ownTooltips } from '../src/inc/floater.ts';
@@ -71,6 +72,22 @@ describe( 'chat: the message list\'s parts', () => {
         expect( container.querySelector( '.wplus-empty-thread__title' )?.textContent ).toBe( 'A new chat' );
         expect( container.querySelector( '.wplus-empty-thread__sub .line' )?.textContent ).toBe( 'Write a message and the team answers here.' );
         expect( container.querySelector( '.wplus-empty-thread__disc svg' ) ).not.toBeNull();
+    } );
+
+    it( 'draws an event as one quiet line where asked, its icon and its tooltip kept, the pill the default', () => {
+        const { container } = render( <>
+            <SystemRow type="took" icon="userPlus" title="14:03" variant="line"><b>Ann</b> took the chat</SystemRow>
+            <SystemRow type="closed" icon={ null } variant="line">Closed</SystemRow>
+            <SystemRow type="joined">Tom joined</SystemRow>
+        </> );
+        const [ took, closed, joined ] = [ ...container.querySelectorAll( '.wplus-system-row' ) ];
+        expect( took.getAttribute( 'data-variant' ) ).toBe( 'line' );
+        expect( took.querySelector( '.wplus-system-row__pill svg' ) ).not.toBeNull();
+        expect( took.querySelector( '.wplus-system-row__text b' )?.textContent ).toBe( 'Ann' );
+        expect( took.textContent ).toBe( 'Ann took the chat' );
+        expect( closed.getAttribute( 'data-variant' ) ).toBe( 'line' );
+        expect( closed.querySelector( 'svg' ) ).toBeNull();
+        expect( joined.getAttribute( 'data-variant' ) ).toBeNull();
     } );
 
     it( 'ticks each delivery state in the same box, seen heavier, and the detailed one opening who saw it', () => {
@@ -258,6 +275,13 @@ describe( 'chat: the composer\'s row', () => {
         hostRef: createRef<HTMLDivElement>(), onInput: () => {}, placeholder: 'Write a message', maxLength: 0, charCount: 0,
         onKeyDown: () => {}, limited: false, canRecordVoice: false, canRecordVideo: false,
     };
+    // The row with SendButton in its slot, as Live Support's inbox draws it.
+    const Worded = ( { onSend, canSend, hasContent, sending, label, tone, options, canRecordVoice = false }: {
+        onSend: () => void; canSend: boolean; hasContent: boolean; sending?: boolean; label: string; tone?: 'accent' | 'note'; options?: SendOptions; canRecordVoice?: boolean;
+    } ) => (
+        <ComposerRow { ...base } onSend={ onSend } canSend={ canSend } hasContent={ hasContent } sending={ sending } sendLabel={ label } canRecordVoice={ canRecordVoice }
+                     sendSlot={ <SendButton label={ label } onSend={ onSend } canSend={ canSend } sending={ sending } tone={ tone } options={ options } /> } />
+    );
 
     it( 'is Send, off until there is something to send, then sending what was typed', () => {
         const send = vi.fn();
@@ -276,6 +300,24 @@ describe( 'chat: the composer\'s row', () => {
         expect( send ).toHaveBeenCalled();
     } );
 
+    it( 'says its field is empty by data-empty, for the placeholder, exactly when :empty would', async () => {
+        const { container } = render( <ComposerRow { ...base } onSend={ () => {} } canSend={ false } hasContent={ false } /> );
+        const editable = container.querySelector( '.wplus-composer__editable' ) as HTMLElement;
+        const empty = () => editable.hasAttribute( 'data-empty' );
+        // jsdom delivers a MutationObserver's records some time later, where a browser does before it draws.
+        const becomes = async ( how: () => void, want: boolean, what: string ) => {
+            how();
+            await waitFor( () => expect( empty(), what ).toBe( want ) );
+        };
+        expect( empty(), 'drawn empty' ).toBe( true );
+
+        await becomes( () => { editable.textContent = 'H'; }, false, 'typed in' );
+        await becomes( () => { ( editable.firstChild as Text ).data = ''; }, true, 'a text with nothing in it' );
+        await becomes( () => { ( editable.firstChild as Text ).appendData( 'i' ); }, false, 'typed on in that text' );
+        await becomes( () => { editable.replaceChildren(); }, true, 'emptied once sent' );
+        await becomes( () => { editable.replaceChildren( document.createElement( 'br' ) ); }, false, 'the <br> a browser leaves behind, as :empty reads it' );
+    } );
+
     it( 'names the paperclip and Send in an app\'s words where it gives them, however many files are added', () => {
         const attach = vi.fn();
         const { container, rerender } = render( <ComposerRow { ...base } onSend={ () => {} } canSend hasContent onAttachClick={ attach } attachCount={ 2 } /> );
@@ -290,6 +332,96 @@ describe( 'chat: the composer\'s row', () => {
         // Over the length limit Send says why, whatever its name.
         rerender( <ComposerRow { ...base } maxLength={ 10 } charCount={ 12 } limited onSend={ () => {} } canSend={ false } hasContent sendLabel="Send" /> );
         expect( named() ).toEqual( [ 'Message is too long. Maximum allowed length is 10 characters' ] );
+    } );
+
+    it( 'keeps the accent icon for Send unless the host asks for its word', () => {
+        const { container } = render( <ComposerRow { ...base } onSend={ () => {} } canSend hasContent sendLabel="Send" /> );
+        expect( container.querySelector( '.wplus-icon-btn[data-emphasis="accent"][aria-label="Send"]' ) ).not.toBeNull();
+        expect( container.querySelector( '.wplus-composer__send-split' ) ).toBeNull();
+    } );
+
+    it( 'draws Send with its word, grey until there is something to send, then sending, and in the note\'s tone', () => {
+        const send = vi.fn();
+        const { container, rerender } = render( <Worded onSend={ send } canSend={ false } hasContent={ false } label="Send" canRecordVoice /> );
+        const split = () => container.querySelector( '.wplus-composer__send-split' ) as HTMLElement;
+        const word = () => container.querySelector( '.wplus-composer__send-word' ) as HTMLElement;
+        // Not the microphone: the worded Send stands even with nothing typed.
+        expect( container.querySelector( '[aria-label="Record Voice Message"]' ) ).toBeNull();
+        expect( word().textContent ).toBe( 'Send' );
+        expect( word().getAttribute( 'role' ) ).toBe( 'button' );
+        expect( word().getAttribute( 'aria-disabled' ) ).toBe( 'true' );
+        expect( split().getAttribute( 'data-off' ) ).toBe( '1' );
+        expect( split().getAttribute( 'data-tone' ) ).toBe( 'accent' );
+        expect( split().getAttribute( 'data-split' ) ).toBeNull();
+        fireEvent.click( word() );
+        expect( send ).not.toHaveBeenCalled();
+
+        rerender( <Worded onSend={ send } canSend hasContent label="Send" /> );
+        expect( word().getAttribute( 'aria-disabled' ) ).toBeNull();
+        fireEvent.click( word() );
+        expect( send ).toHaveBeenCalledTimes( 1 );
+        fireEvent.keyDown( word(), { key: 'Enter' } );
+        expect( send ).toHaveBeenCalledTimes( 2 );
+
+        rerender( <Worded onSend={ send } canSend={ false } hasContent sending label="Send" /> );
+        expect( word().getAttribute( 'aria-busy' ) ).toBe( 'true' );
+
+        rerender( <Worded onSend={ send } canSend hasContent label="Add the note" tone="note" /> );
+        expect( split().getAttribute( 'data-tone' ) ).toBe( 'note' );
+        expect( word().textContent ).toBe( 'Add the note' );
+    } );
+
+    it( 'offers the other ways to send behind an arrow joined to Send, a menu the keys walk', () => {
+        const close = vi.fn();
+        const ticket = vi.fn();
+        const options = { label: 'More ways to send', items: [
+            { id: 'close', label: 'Send and close', keys: '⌘ Enter', onSelect: close },
+            { id: 'ticket', label: 'Send and make it a ticket', onSelect: ticket },
+        ] };
+        const { container, rerender } = render( <Worded onSend={ () => {} } canSend={ false } hasContent={ false } label="Send" options={ options } /> );
+        const arrow = () => container.querySelector( '.wplus-composer__send-more' ) as HTMLElement;
+        const menu = () => container.querySelector( '.wplus-composer__send-menu' ) as HTMLElement | null;
+        expect( container.querySelector( '.wplus-composer__send-split' )?.getAttribute( 'data-split' ) ).toBe( '1' );
+        expect( [ arrow().getAttribute( 'aria-label' ), arrow().getAttribute( 'aria-haspopup' ), arrow().getAttribute( 'aria-expanded' ) ] ).toEqual( [ 'More ways to send', 'menu', 'false' ] );
+        // Off while Send is.
+        expect( arrow().getAttribute( 'aria-disabled' ) ).toBe( 'true' );
+        fireEvent.click( arrow() );
+        expect( menu() ).toBeNull();
+
+        rerender( <Worded onSend={ () => {} } canSend hasContent label="Send" options={ options } /> );
+        fireEvent.click( arrow() );
+        expect( arrow().getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+        expect( menu()?.getAttribute( 'role' ) ).toBe( 'menu' );
+        const items = () => [ ...menu()!.querySelectorAll( '[role="menuitem"]' ) ] as HTMLElement[];
+        expect( items().map( ( item ) => item.textContent ) ).toEqual( [ 'Send and close⌘ Enter', 'Send and make it a ticket' ] );
+        expect( items()[ 0 ].querySelector( 'kbd' )?.textContent ).toBe( '⌘ Enter' );
+        expect( document.activeElement ).toBe( items()[ 0 ] );
+        fireEvent.keyDown( items()[ 0 ], { key: 'ArrowDown' } );
+        expect( document.activeElement ).toBe( items()[ 1 ] );
+        fireEvent.keyDown( items()[ 1 ], { key: 'ArrowDown' } );
+        expect( document.activeElement ).toBe( items()[ 0 ] );
+        fireEvent.keyDown( items()[ 0 ], { key: 'ArrowUp' } );
+        expect( document.activeElement ).toBe( items()[ 1 ] );
+        // Esc closes it, and the arrow has the focus again.
+        fireEvent.keyDown( items()[ 1 ], { key: 'Escape' } );
+        expect( menu() ).toBeNull();
+        expect( document.activeElement ).toBe( arrow() );
+
+        // The arrow key on the arrow opens it, Enter picks.
+        fireEvent.keyDown( arrow(), { key: 'ArrowDown' } );
+        expect( menu() ).not.toBeNull();
+        fireEvent.keyDown( items()[ 0 ], { key: 'Enter' } );
+        expect( close ).toHaveBeenCalledTimes( 1 );
+        expect( menu() ).toBeNull();
+        expect( document.activeElement ).toBe( arrow() );
+
+        // A click picks, and a press outside closes.
+        fireEvent.click( arrow() );
+        fireEvent.click( items()[ 1 ] );
+        expect( ticket ).toHaveBeenCalledTimes( 1 );
+        fireEvent.click( arrow() );
+        fireEvent.pointerDown( document.body );
+        expect( menu() ).toBeNull();
     } );
 
     it( 'keeps the page in its typing layout until the click of a tap that took the focus has landed (from a support report)', () => {

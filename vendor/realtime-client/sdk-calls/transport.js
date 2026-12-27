@@ -1,6 +1,4 @@
-/** How long the transport lets a request wait for its answer; the engine keeps its own clock under it. */
 const ANSWER_MS = 10000;
-/** Hands each call's session the relay's events for it: every tab on the socket hears all of them. */
 export class CallDispatcher {
     constructor(socket) {
         this.handlers = new Map();
@@ -23,7 +21,6 @@ export class SdkCallTransport {
     constructor(options) {
         this.options = options;
         this.available = true;
-        /** The room the relay names for a call that leaves the direct path, kept from its replies (`sfu.server`). */
         this.server = null;
     }
     get connected() {
@@ -39,7 +36,6 @@ export class SdkCallTransport {
             .timeout(ANSWER_MS)
             .emitWithAck('call', request)
             .then((reply) => ack(this.withServer(reply)))
-            // Unanswered: the engine's own clock tries again.
             .catch(() => { });
     }
     listen(callId, session, handler) {
@@ -55,7 +51,6 @@ export class SdkCallTransport {
         const body = JSON.stringify({ site: this.options.site, token: this.options.token(), call_id: callId, session });
         navigator.sendBeacon(api + '/wordplus/realtime/call/leave', new Blob([body], { type: 'text/plain' }));
     }
-    /** A room handed over without its server (the relay's `fallback` event) is on the one the replies named. */
     withServer(message) {
         const sfu = message?.sfu;
         if (!sfu || typeof sfu !== 'object')

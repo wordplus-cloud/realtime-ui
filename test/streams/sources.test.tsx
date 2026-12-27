@@ -4,9 +4,9 @@ import type {EasyStreamState, Tile} from "@wordplus/realtime-client/streams";
 import {EasyStreamApp} from "../../src/components/streams/index.ts";
 import {fakeClient} from "./fake.tsx";
 
-// A stream keeps the source it goes live with (asked on 2026-11-02: "When I press Go Live from browser the stream from OBS
-// button must be hidden, I just clicked it during countdown and the stream was broken"): from Go live's press, through its
-// 3, 2, 1 and while going live, and once live from the browser, Stream from OBS is not offered; from OBS, neither the
+// A stream keeps the source it goes live with, as Stream from OBS pressed during the countdown broke the stream: from Go
+// live's press, through its 3, 2, 1 and while going live, and once live from the browser, Stream from OBS is not offered;
+// from OBS, neither the
 // camera's way back nor the camera itself. The engine refuses the same (realtime-client's streams-engine tests).
 
 beforeEach( () => window.localStorage.clear() );
@@ -22,7 +22,7 @@ const encoder = { url: 'https://cloud.example/live-stream/v1/whip', key: 'esk_on
 const track = ( id : string ) => ( { attach: vi.fn(), detach: vi.fn(), sid: 'TR_' + id, mediaStreamTrack: { id } } ) as unknown as NonNullable<Tile['camera']>;
 const obsTile : Tile = { identity: 'ingest', name: 'OBS', role: 'host', local: false, camera: track( 'obs' ), screen: null, audio: [], micMuted: false, speaking: false, encoder: true };
 const flush = () => act( async () => {} );
-const obsOffered = () => screen.queryByText( 'Stream from OBS' ) !== null;
+const obsOffered = () => screen.queryByText( /^Stream from OBS/ ) !== null;
 
 function studio( state : Partial<EasyStreamState> ){
     const fake = fakeClient( { you: host, ...state } );
@@ -83,6 +83,7 @@ describe( 'the source a stream goes live with', () => {
         const { client } = studio( { encoder, tiles: [ obsTile ] } );
         await flush();
         expect( screen.getByText( 'Use the camera instead' ) ).toBeTruthy();
+        fireEvent.click( screen.getByRole( 'button', { name: 'Connection and settings' } ) );
         expect( screen.getByText( 'New key' ) ).toBeTruthy();
 
         let landed! : ( answer : { ok : false, error : string } ) => void;
@@ -108,6 +109,7 @@ describe( 'the source a stream goes live with', () => {
         expect( screen.queryByRole( 'button', { name: 'Share screen' } ) ).toBeNull();
         expect( screen.queryByText( 'Use the camera instead' ) ).toBeNull();
         expect( screen.queryByText( 'Go live' ) ).toBeNull();
+        fireEvent.click( screen.getByRole( 'button', { name: 'Connection and settings' } ) );
         expect( screen.getByText( 'New key' ) ).toBeTruthy();
     } );
 

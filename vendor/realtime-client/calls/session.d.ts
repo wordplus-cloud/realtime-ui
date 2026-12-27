@@ -1,7 +1,7 @@
 import { RemoteMediaTrack } from "./remote-track.js";
 import type { CallId, CallTransport } from "./transport.js";
 import { type CallUser } from "./users.js";
-import { MediaState, P2PConnection, P2PQuality, P2PSource, P2PStats, SfuHandoff } from "./types.js";
+import { MediaState, P2PConnection, P2PQuality, P2PSource, P2PStats, SfuHandoff, ViewHint } from "./types.js";
 export interface P2PParticipantView {
     identity: string;
     user_id: CallUser;
@@ -26,13 +26,16 @@ type SessionEvents = {
     peerLost: (userId: CallUser) => void;
     connection: (state: P2PConnection) => void;
     stats: (stats: P2PStats) => void;
+    uploadJam: (jammed: boolean) => void;
     fallback: (sfu: SfuHandoff) => void;
     ended: (reason: string) => void;
     playbackBlocked: () => void;
     peerSilent: (source: 'microphone' | 'camera') => void;
     reacquire: (source: 'microphone' | 'camera') => void;
+    data: (payload: Uint8Array) => void;
 };
 type EventName = keyof SessionEvents;
+export declare const DATA_MAX_BYTES = 1024;
 export declare class P2PCallSession {
     readonly callId: CallId;
     readonly threadId: number;
@@ -50,6 +53,7 @@ export declare class P2PCallSession {
     private lastId;
     private readonly heardIds;
     private pendingSignals;
+    private dataSentAt;
     private remoteState;
     private remoteStateKnown;
     private quality;
@@ -59,6 +63,7 @@ export declare class P2PCallSession {
     private setupAliveTimer;
     private viewTimer;
     private sentView;
+    private pictureFloor;
     private viewPendingSince;
     private remoteWanted;
     private screenDegradation;
@@ -83,6 +88,7 @@ export declare class P2PCallSession {
     private qualityEvery;
     private qualityAt;
     private standby;
+    private relayLimits;
     private joinedSocket;
     private peerLost;
     private joining;
@@ -108,6 +114,7 @@ export declare class P2PCallSession {
     private startKeepalive;
     private stopKeepalive;
     private pulse;
+    private takeRelayLimits;
     private keepalive;
     private resume;
     private markPeerPresent;
@@ -136,6 +143,8 @@ export declare class P2PCallSession {
     private scheduleView;
     private sendView;
     private onPeerConnection;
+    private uploadJammed;
+    private sayUploadJam;
     private onPeerStats;
     private sendReport;
     private onPeerFailed;
@@ -148,9 +157,18 @@ export declare class P2PCallSession {
     private scheduleRenewal;
     private renewRelay;
     private onPlaybackBlocked;
+    /**
+     * The other side's pictures held at least at these heights whatever this side shows of them, a hidden tab's too,
+     * or let go (null): an app recording the call on this computer draws them where no element on the page does, as a
+     * room's held tiles are (Better Messages' inc/calls/local-capture.ts). A source the other side has off is still
+     * left out.
+     */
+    holdPictures(floor: ViewHint | null): void;
     resumePlayback(): Promise<void>;
     setLocalTrack(source: P2PSource, track: MediaStreamTrack | null): void;
     setScreenDegradation(preference: RTCDegradationPreference): void;
+    sendData(payload: Uint8Array): boolean;
+    private takeData;
     private localState;
     private sendState;
     participant(): P2PParticipantView | null;

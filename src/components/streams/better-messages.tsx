@@ -5,14 +5,16 @@ import {__, _nx, _x, sprintf} from "./i18n.ts";
 import {useClient, useStream} from "./context.tsx";
 import {themeClass, themeStyle} from "./appearance.ts";
 import {offeredReactions} from "./reactions.ts";
-import {EmojiGlyph} from "./emoji-glyph.tsx";
+import {EmojiPicker} from "./chat.tsx";
+import {EmojiGlyph} from "../helpers/emoji-glyph.tsx";
 import {count, dateTime} from "./format.ts";
 import {usePlayer, useNow, useShortcuts} from "./player.tsx";
 import {writePref} from "./prefs.ts";
 import {Screen} from "./screens.tsx";
-import {sharedTooltips} from "./shared.ts";
+import {sharedTooltips} from "../../inc/shared-page.ts";
 import {Icon} from "./icons.tsx";
 import {qualityChoices, shownQuality, Stage, type TileInfo} from "./stage.tsx";
+import {soundControls} from "./sound.ts";
 import {deviceName, deviceOf, sendingHealth, sentText, Summary, useStudio, type StudioControls} from "./studio.tsx";
 import {reactionName} from "./words.ts";
 import FoldingDock from "../calls/folding-dock.tsx";
@@ -300,16 +302,13 @@ function useSoundButton() : ReactElement {
     const client = useClient();
     const state = useStream();
     const player = usePlayer();
-    const off = player.muted || state.audioBlocked;
+    const { silent: off, toggle } = soundControls( player, client, state.audioBlocked );
 
     return dockButton( {
         tone: off ? 'wplus-enable-mic wplus-live-stream-bm-sound' : 'wplus-disable-mic wplus-live-stream-bm-sound',
         icon: off ? 'volumeOff' : 'volume',
         label: off ? __( 'Turn sound on', 'wordplus-live-stream' ) : __( 'Mute', 'wordplus-live-stream' ),
-        onClick: () => {
-            if( state.audioBlocked ) void client.startAudio();
-            player.setMuted( ! off );
-        }
+        onClick: toggle
     } );
 }
 
@@ -338,7 +337,7 @@ function WatchSheet( props : { before? : ReactNode } ){
     const player = usePlayer();
     const volumeId = useId();
     const qualityId = useId();
-    const level = player.muted ? 0 : player.volume;
+    const { level, setVolume } = soundControls( player, client, state.audioBlocked );
     const choices = qualityChoices( client, state );
     const quality = ( q : VideoChoice ) => {
         client.setQuality( q );
@@ -360,11 +359,7 @@ function WatchSheet( props : { before? : ReactNode } ){
                         value={ level }
                         aria-valuetext={ Math.round( level * 100 ) + '%' }
                         style={ { '--wplus-live-stream-level': level * 100 + '%' } as CSSProperties }
-                        onChange={ ( e ) => {
-                            // Moving it is what a browser that blocked sound waits for.
-                            if( state.audioBlocked ) void client.startAudio();
-                            player.setVolume( Number( e.target.value ) );
-                        } }
+                        onChange={ ( e ) => setVolume( Number( e.target.value ) ) }
                     />
                 </div>
             ) }
@@ -388,8 +383,9 @@ function WatchSheet( props : { before? : ReactNode } ){
     );
 }
 
-// The reactions the site offers, in a sheet over the dock: each rises over the picture for everyone.
-function ReactionSheet( props : { kinds : Reaction[] } ){
+// The reactions the site offers, in a sheet over the dock: each rises over the picture for everyone. `any`: a picker of
+// every other emoji after them, where the site lets viewers send any (Appearance.anyEmoji).
+function ReactionSheet( props : { kinds : Reaction[], any? : boolean } ){
     const client = useClient();
 
     return (
@@ -408,6 +404,7 @@ function ReactionSheet( props : { kinds : Reaction[] } ){
                     <EmojiGlyph emoji={ kind } />
                 </span>
             ) ) }
+            { props.any && <EmojiPicker onPick={ ( emoji ) => client.react( emoji ) } label={ __( 'More reactions', 'wordplus-live-stream' ) } icon="plus" className="wplus-live-stream-bm-reaction wplus-live-stream-bm-reaction--more" /> }
         </div>
     );
 }
@@ -473,8 +470,8 @@ function DeviceSheet( props : { studio : StudioControls } ){
     return (
         <div className="wplus-call-settings">
             { props.studio.live && <Statistics stats={ props.studio.sending } /> }
-            { field( __( 'Camera', 'wordplus-live-stream' ), 'camera', devices.cameras, deviceOf( camera ), ( id ) => choose( 'camera', id ) ) }
-            { field( __( 'Microphone', 'wordplus-live-stream' ), 'microphone', devices.microphones, deviceOf( microphone ), ( id ) => choose( 'microphone', id ) ) }
+            { field( __( 'Video', 'wordplus-live-stream' ), 'camera', devices.cameras, deviceOf( camera ), ( id ) => choose( 'camera', id ) ) }
+            { field( _x( 'Sound', 'how the microphone is sent, in the studio', 'wordplus-live-stream' ), 'microphone', devices.microphones, deviceOf( microphone ), ( id ) => choose( 'microphone', id ) ) }
             { speakers && field( __( 'Speakers', 'wordplus-live-stream' ), 'speaker', devices.speakers, player.speaker, player.setSpeaker ) }
             { effectsShown( effects, state.devices.camera, state.devices.microphone ) && (
                 <div className="wplus-live-stream-bm-effects">
@@ -618,6 +615,7 @@ function ViewerStage( props : { room : RoomControls } ){
     const live = state.stream?.state === 'live';
     const remote = state.tiles.some( ( t ) => ! t.local );
     const reactions = live && state.reactionsOn ? offeredReactions( player.appearance ) : [];
+    const any = live && state.reactionsOn && player.appearance.anyEmoji === true;
 
     if( state.onStage ){
         return (
@@ -633,11 +631,11 @@ function ViewerStage( props : { room : RoomControls } ){
     const leaving = ! ( live && props.room.locked() );
 
     return (
-        <StageFrame pinned={ leaving ? 1 : 0 } sheet={ sheet === 'settings' && remote ? <WatchSheet /> : sheet === 'reactions' && reactions.length > 0 ? <ReactionSheet kinds={ reactions } /> : null }>
+        <StageFrame pinned={ leaving ? 1 : 0 } sheet={ sheet === 'settings' && remote ? <WatchSheet /> : sheet === 'reactions' && ( reactions.length > 0 || any ) ? <ReactionSheet kinds={ reactions } any={ any } /> : null }>
             { chat }
             { remote && dockButton( { tone: 'wplus-configure-call', icon: 'settings', label: __( 'Settings', 'wordplus-live-stream' ), active: sheet === 'settings', onClick: () => toggle( 'settings' ) } ) }
             { remote && sound }
-            { reactions.length > 0 && dockButton( { tone: 'wplus-live-stream-bm-react', icon: 'reaction', label: __( 'Reactions', 'wordplus-live-stream' ), active: sheet === 'reactions', onClick: () => toggle( 'reactions' ) } ) }
+            { ( reactions.length > 0 || any ) && dockButton( { tone: 'wplus-live-stream-bm-react', icon: 'reaction', label: __( 'Reactions', 'wordplus-live-stream' ), active: sheet === 'reactions', onClick: () => toggle( 'reactions' ) } ) }
             { pip }
             { fullscreen }
             { leaving && leaveButton( props.room ) }
@@ -660,7 +658,7 @@ function HostIdle( props : { ended : boolean } ){
             <span className="wplus-live-stream-screen__sub">{ __( 'Turn on your camera or microphone below. Only you see the preview until you go live.', 'wordplus-live-stream' ) }</span>
             { player.studioUrl && (
                 <span className="wplus-live-stream-screen__sub">
-                    <a className="wplus-live-stream-bm-stage__studio" href={ player.studioUrl }>{ __( 'Stream from OBS in the Studio', 'wordplus-live-stream' ) }</a>
+                    <a className="wplus-live-stream-bm-stage__studio" href={ player.studioUrl }>{ __( 'Stream from OBS or another app in the Studio', 'wordplus-live-stream' ) }</a>
                 </span>
             ) }
         </Screen>

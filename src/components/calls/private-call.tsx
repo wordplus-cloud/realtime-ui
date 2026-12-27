@@ -25,6 +25,8 @@ import { CallViewContext, fullScreenItems } from "./call-view.tsx";
 import { CameraOptimizingNotice, useCameraOptimizing } from "./optimizing.tsx";
 import { pictureless, stalledShown, STALLED_VIDEO_CLASS, VideoInterruptedNotice } from "./stalled.tsx";
 import UploadJamChip from "./upload-jam.tsx";
+import { HideReactionsRow, ReactionsPanel, reactionsItem, reactionsOffered, RisingReactions } from "./reactions.tsx";
+import { captureItems, LocalCaptureContext, LocalCaptureOverlay } from "./capture.tsx";
 
 /**
  * A call between two people, from the CallContext: ringing out (the other side's picture, Calling..., cancel) or in
@@ -78,9 +80,15 @@ export default function PrivateCallLayout() {
         chatToggle
     } = useContext<CallContextInterface>( CallContext );
     const call = useContext<CallContextInterface>( CallContext );
-    // Filling the window or the screen (call-view.tsx): the chat beside the call is out of reach then.
+    // Filling the window or the screen alone (call-view.tsx): the chat beside the call is out of reach then. Not where
+    // the host's element fills them with the chat in it.
     const view = useContext( CallViewContext );
-    const expanded = view.windowed || fullScreenEnabled;
+    const chatAway = ( view.windowed || fullScreenEnabled ) && ! view.chatInWindow;
+    // Record on This Computer and Take Screenshot (capture.tsx).
+    const capture = useContext( LocalCaptureContext );
+    // What the app's settings let this call have (allowed-media.ts): no control for a camera or a screen it refuses.
+    const cameraAllowed = call.cameraAllowed !== false;
+    const screenAllowed = call.screenShareAllowed !== false;
 
     const [, setTick] = useState(0);
     useEffect(() => {
@@ -94,11 +102,13 @@ export default function PrivateCallLayout() {
 
     const configAvailable = useConfigAvailable();
     // A mark on Configure while the browser blocks the camera or the microphone: the settings say why.
-    const devicesBlocked = useDevicesBlocked( true );
+    const devicesBlocked = useDevicesBlocked( cameraAllowed );
     const configure = useConfigureCall();
 
     const [ configOpen, setConfigOpen ] = useState( false );
     const [ addOpen, setAddOpen ] = useState( false );
+    // The dock's Reactions row (reactions.tsx).
+    const [ reactionsOpen, setReactionsOpen ] = useState( false );
 
     // The camera spins while it turns on (turning-on.ts) and while it is checked before it goes out (context.ts), as a
     // group call's controls do while their request is out, and the microphone while it turns on. The camera still takes
@@ -421,6 +431,9 @@ export default function PrivateCallLayout() {
         { ( action === 'call_in_progress' || action === 'connecting' ) && <>
             {/* The 1:1 screen has no connection badge to carry the jam's mark: it stands alone in the stage's top end corner. */}
             <UploadJamChip />
+            {/* A recording on this computer, the other person's, and their notes, at the top of the picture: no bar to
+                carry them here (capture.tsx). */}
+            <LocalCaptureOverlay />
             <Piece name="VideoTile" props={ { participant: otherParticipant, action } } always={ sound }>
             <div className="wplus-main-video" part="video-tile">
                 { ( ! otherParticipant || ( ! otherParticipant.video && ! otherParticipant.screen ) ) &&
@@ -543,7 +556,7 @@ export default function PrivateCallLayout() {
             "wplus-call-controls"} part="call-controls" ref={ controlsRef }
         >
             {configOpen === true &&
-                <DevicePanel video group={ false } close={ () => setConfigOpen( false ) }>
+                <DevicePanel video={ cameraAllowed } group={ false } close={ () => setConfigOpen( false ) }>
                     <div className="wplus-call-traffic" aria-label={__('Statistics', 'bp-better-messages')}>
                         <span>{__('Downloaded', 'bp-better-messages')}: {formatSize(bytesReceived)}</span>
                         <span>{__('Uploaded', 'bp-better-messages')}: {formatSize(bytesSent)}</span>
@@ -564,7 +577,7 @@ export default function PrivateCallLayout() {
                 side after chat, like it was before"), then the microphone, the camera, the screen and the size in
                 the row, in that order, so the size folds first on a narrow stage; what is used now and then in More
                 whatever the room (DockMore): picture in picture and Add Person, the one of them alone its own button. */}
-            <CallDock className="wplus-call-buttons" pinned={ 1 }>
+            <CallDock className="wplus-call-buttons" pinned={ 1 } menu={ action === 'call_in_progress' && call.reactions ? <HideReactionsRow /> : undefined }>
                 {action === 'incoming_call' &&
                     <Tooltip content={_x('Answer', 'Private Call Screen', 'bp-better-messages')}>
                         <span onTouchStart={answerCall} onClick={answerCall} className="wplus-answer">
@@ -574,7 +587,7 @@ export default function PrivateCallLayout() {
                 }
 
                 {/* Show / hide the conversation beside the call: see the group video room. */}
-                { ( chatToggle && ! expanded ) &&
+                { ( chatToggle && ! chatAway ) &&
                     <Tooltip content={ chatShown ? _x('Hide Chat', 'Call Controls', 'bp-better-messages') : _x('Show Chat', 'Call Controls', 'bp-better-messages') }>
                         <span onClick={ () => chatToggle( ( shown: boolean ) => ! shown ) } className="wplus-toggle-chat" data-active={ chatShown ? 1 : undefined }>
                             <Icon name="thread" size={ 20 } />
@@ -608,7 +621,7 @@ export default function PrivateCallLayout() {
                     </Tooltip>
                 }
 
-                { myCameraTrack &&
+                { ( cameraAllowed && myCameraTrack ) &&
                     <Tooltip content={_x('Disable Camera', 'Private Call Screen', 'bp-better-messages')}>
                         <span onClick={ disableCamera } data-busy={ cameraBusy ? 1 : undefined } className="wplus-disable-video">
                             { cameraGlyph( iconsReverted ? 'video' : 'videoOff' ) }
@@ -616,7 +629,7 @@ export default function PrivateCallLayout() {
                     </Tooltip>
                 }
 
-                {!myCameraTrack &&
+                { ( cameraAllowed && ! myCameraTrack ) &&
                     <Tooltip content={_x('Enable Camera', 'Private Call Screen', 'bp-better-messages')}>
                             <span onClick={ enableCamera } data-busy={ cameraBusy ? 1 : undefined } className="wplus-enable-video">
                                 { cameraGlyph( iconsReverted ? 'videoOff' : 'video' ) }
@@ -624,14 +637,14 @@ export default function PrivateCallLayout() {
                     </Tooltip>}
 
                 {/* A phone's front and back cameras, beside the camera they turn. */}
-                { ( ! selectedCameraDevice && ( myCameraTrack || switchingCamera ) && isMobile() ) &&
+                { ( cameraAllowed && ! selectedCameraDevice && ( myCameraTrack || switchingCamera ) && isMobile() ) &&
                 <Tooltip content={_x('Switch Camera', 'Private Call Screen', 'bp-better-messages')}>
                         <span onClick={switchCamera} className="wplus-switch-camera-video">
                             <Icon name="switchCamera" size={ 20 } />
                         </span>
                 </Tooltip> }
 
-                { screenShareSupport &&
+                { ( screenShareSupport && screenAllowed ) &&
                     <>
                         { ! myScreenVideoTrack &&
                             <Tooltip content={_x('Share Screen', 'Private Call Screen', 'bp-better-messages')}>
@@ -652,6 +665,9 @@ export default function PrivateCallLayout() {
                     </>
                 }
 
+                {/* An emoji to the other side (reactions.tsx). */}
+                { ( action === 'call_in_progress' && reactionsOffered( call ) ) && reactionsItem( reactionsOpen, () => setReactionsOpen( ! reactionsOpen ) ) }
+
                 {/* Expand to the window, then the whole screen (call-view.tsx). */}
                 { fullScreenItems( call, view ) }
 
@@ -666,6 +682,9 @@ export default function PrivateCallLayout() {
 
                     { action === 'call_in_progress' && addPersonItem( call, addOpen, () => setAddOpen( ! addOpen ) ) }
                 </DockMore>
+
+                {/* Record on This Computer and Take Screenshot, in More too (capture.tsx). */}
+                { action === 'call_in_progress' && captureItems( capture ) }
 
                 {action === 'outgoing_call' &&
                     <Tooltip content={_x('Cancel', 'Private Call Screen', 'bp-better-messages')}>
@@ -699,6 +718,14 @@ export default function PrivateCallLayout() {
 
         </div>
 
+        {/* Reactions rising over the call, and the emoji of the dock's Reactions at its button (reactions.tsx). In the
+            call itself, not in the dock, as on the group screens: the row places itself against the call (callRef),
+            and inside the dock, which is placed on its own, it opened that far below its button, out of sight;
+            the reactions rise within the
+            box they are drawn in, which in the dock was the dock's height ("staying at bottom of screen instead of
+            animating to top"). */}
+        { action === 'call_in_progress' && <RisingReactions /> }
+        { ( reactionsOpen && action === 'call_in_progress' && reactionsOffered( call ) ) && <ReactionsPanel stage={ callRef } close={ () => setReactionsOpen( false ) } /> }
 
     </div>
 }

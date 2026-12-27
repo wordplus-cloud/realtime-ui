@@ -105,8 +105,8 @@ export interface CodecPolicy {
     settings?: CallSettings | null;
 }
 /**
- * The node's settings for this client (@wordplus/rtc-client 1.0.23's Room.meshSettings; better-messages-server
- * infra/CLIENT-CONFIG.md): a key's value, the node's or the schema's default (null where the default is the product's
+ * The node's settings for this client (@wordplus/rtc-client 1.0.23's Room.meshSettings):
+ * a key's value, the node's or the schema's default (null where the default is the product's
  * own rule), and whether the node set it. Every function here that takes `settings` reads its numbers from them, and
  * without them has today's.
  */
@@ -577,6 +577,23 @@ export declare const CAMERA_MIN_FPS = 24;
  * settings (1.0.53): camera.minFps, the node's (0: never); CAMERA_MIN_FPS without them.
  */
 export declare function fasterCameraMode(track: MediaStreamTrack, settings?: CallSettings | null): Promise<void>;
+/**
+ * The most a call's upload may be tried for, kbit/s (x-google-max-bitrate). Chromium tries a connection for no more than
+ * 5 Mbit/s unless told, and its estimate climbs from there only with what is sent: measured 24 Dec 2026 on a 40 Mbit/s
+ * upload, a direct call's 1440p screen went out at 4.9 Mbit/s of its 14, and a room's H.264 one at 4 to 6 of its 10.
+ * Just above the sum of all a page sends, as it is the most the connection sends too. Never a floor: the estimate still
+ * goes by what the connection carries, and each sender's own ceiling stands. A direct call names it itself (peer.ts), as
+ * its estimate is of the whole way to the other side. A room's is ROOM_UPLOAD_MOST_KBPS (room-upload.ts).
+ */
+export declare const UPLOAD_MOST_KBPS = 20000;
+/**
+ * The estimate from which an upload is wide enough to be tried further, bits a second: what Chromium tries for by itself.
+ * Asked for several times in a row (peer.ts, room-upload.ts), so a narrower upload never gets there and its call stays
+ * exactly as the browser has it. Naming a maximum makes Chrome try the upload anew at once, which costs the sound on a
+ * line that has nothing to give: on 750 kbit/s, 2.2% of it made up over the 8 s after a share, against 0.8% without (9
+ * calls each, 25 Dec 2026).
+ */
+export declare const UPLOAD_WIDE_BPS = 5000000;
 /** A shared screen in a group call: up to 10 Mbit/s at 30 frames, the library's own is 1080p at 15 and 2.5. */
 export declare const SCREEN_ENCODING: {
     maxBitrate: number;
@@ -609,31 +626,33 @@ export declare const SCREEN_DEGRADATION: "maintain-resolution";
 export declare const SCREEN_SCALABILITY_MODE_SVC = "L1T1";
 export interface ScreenPublish {
     codec: CameraCodec;
-    /** Half the screen's size at 15 frames, for a viewer that can't take it whole: in H.264 and H.265 only. */
+    /** The fallback size, normally half the screen. A VP8 tab has a single quarter-size fallback. */
     layer: CallLayer | null;
-    /** Whether it goes out in two pictures (the layer's); false is to be passed too, or livekit-client adds a second. */
+    /** A quarter-size picture for small tiles and slow viewers of a large H.264 share. */
+    smallLayer?: CallLayer;
+    /** Whether it goes out in several sizes. Pass false too, or livekit-client adds a second. */
     simulcast: boolean;
     /** What its track is marked (MediaStreamTrack.contentHint): SCREEN_CONTENT_HINT in every codec, or screen.contentHint. */
     contentHint: ScreenContentHint;
-    /** VP9 and AV1 only: SCREEN_SCALABILITY_MODE_SVC, to pass as the publish's scalabilityMode. */
+    /** For VP9 and AV1, or per encoding on a VP8 tab. */
     scalabilityMode?: typeof SCREEN_SCALABILITY_MODE_SVC;
 }
 /**
- * A screen in H.264 or H.265 from 1280 by 640 goes out in two pictures: the whole one for everyone who can take it, and
+ * A screen in H.264 or H.265 from 1280 by 640 goes out in at least two pictures: the whole one for everyone who can take it, and
  * one half its size at 15 frames for a connection that can't (Opera behind a VPN froze on a 2560×1428 share it could
  * only take whole), which the media server picks per viewer.
  *
- * In VP8 it goes out whole only, one picture (simulcast false; livekit-client adds a second of its own otherwise): Chrome
- * encodes a screen in VP8 simulcast in its screen-share mode, which held a 2560×1440 document scrolling to 5 frames a
- * second at an average quantizer of 98, the viewer shown the half one at 15, while the same screen whole went out at 28
- * frames and 20 (TestScreenShareQualityMatrix, 2026-10-18; a Windows PC's share, its CPU and upload idle, "not smooth,
- * framerate seems to be bad"). Smaller screens go out whole.
+ * Most VP8 shares use one picture. Chrome held a 1440p VP8 simulcast to 5 fps on a scrolling document. For a
+ * captured 1080p browser tab, one temporal layer per size keeps motion smooth and gives the node a small stream
+ * for viewers who would otherwise lose almost every frame. This works with encrypted frames too.
  *
  * In VP9 or AV1 it goes out whole, one layer marked motion (SCREEN_SCALABILITY_MODE_SVC): two spatial layers blur a
  * scrolled page, temporal layers drop its frames, and two pictures can't be had at all (the mesh's worker refuses VP9
  * and AV1 as simulcast).
  */
-export declare function screenPublish(width: number, height: number, codec?: CameraCodec, settings?: CallSettings | null): ScreenPublish;
+export declare function screenPublish(width: number, height: number, codec?: CameraCodec, settings?: CallSettings | null, agent?: string, displaySurface?: string): ScreenPublish;
+/** Prepare the captured track before the room client creates its encoders. */
+export declare function prepareRoomScreen(track: MediaStreamTrack, screen: ScreenPublish): Promise<void>;
 /** What a room's screen track may be marked (screen.contentHint). */
 export type ScreenContentHint = 'motion' | 'detail' | 'text';
 /**
@@ -663,6 +682,11 @@ export declare function screenVideoMode(codec: CameraCodec, forVideo: boolean, s
 export declare function directScreenMode(forVideo: boolean): ScreenVideoMode;
 /** A shared screen's track as the mesh's room client has it (its LocalVideoTrack). */
 export interface ScreenShareTrack {
+    setMeshScreenEncoding?(encoding: {
+        maxBitrate: number;
+        maxFramerate: number;
+    }): Promise<void>;
+    applyMeshCaps?(): Promise<void>;
     mediaStreamTrack: MediaStreamTrack;
     setDegradationPreference(preference: RTCDegradationPreference): Promise<void> | void;
 }

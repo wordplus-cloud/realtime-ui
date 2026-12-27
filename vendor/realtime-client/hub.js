@@ -1,50 +1,8 @@
-/**
- * The shared connection to one realtime cluster (version 2 of the connection): one
- * Socket.IO manager per node, carrying every product's namespace, wherever the
- * connector runs (the page, or its SharedWorker). Every namespace's handshake
- * says `rt: 2`, so the server sends `migrate` and `nodes` once per connection,
- * and the whole connection moves.
- *
- * - A product attaches its namespace with its own handshake. A refusal is the
- *   namespace's own: the others go on, and the last namespace to leave closes
- *   the connection (socket.io closes a manager with no active socket).
- * - A namespace is one socket per connection, so a second attach of one that
- *   is already on every connection opens another connection.
- * - A namespace that rides (Easy Stream's live list) never opens a connection:
- *   it connects only while another namespace of its connection is connected,
- *   and again after each reconnect once that one is back.
- *
- * A move is make before break, for the whole connection: a manager to the
- * target, every namespace connected there with its handshake and made ready
- * (the product's `ready`, which may emit on the new socket), all switched at
- * once, and the old manager closed once its replies are in. A move carries
- * every namespace or none. Riders are opened on the new connection after the
- * switch. One move at a time: a second `direct` offer is ignored while one is
- * scheduled or running, and a drain replaces a scheduled `direct`, so a
- * client of a server that still sends `migrate` to every socket moves once.
- *
- * The node cache and its pause are version 1's (node-cache.ts): the first
- * connect goes to the first cached node, once a store that can't be read at
- * once (the SharedWorker's IndexedDB) has given it, FIRST_READ_WAIT_MS at
- * most; a node that fails is passed over for the next, then the realtime
- * server; a direct offer's node that fails while the realtime server
- * answers pauses direct connections for an hour. A failed
- * connect is the manager's (`error`), heard once, whatever namespaces it
- * carries; a namespace's refusal is no node's failure.
- *
- * Without direct connections (`direct: false`, a page on another website:
- * rooms()' `embedded`), the connection only ever goes through the realtime
- * server's own name, so that website's CSP names that one address: no node is
- * kept or read, a `direct` offer is never taken, and a drain moves the whole
- * connection make before break to the realtime server, whose load balancer
- * sends it to a node that stays.
- */
 import { Manager } from 'socket.io-client';
 import { Listeners, timedReply } from './channel.js';
 import { MOVE_CONNECT_MS, MOVE_READY_MS } from './connection.js';
 import { pendingReplies, REPLY_WAIT_MS, REPLY_WAITS } from './direct-socket.js';
 import { FIRST_READ_WAIT_MS, NodeCacheKeeper, SERVER_CONNECT_TIMEOUT_MS, aim, connectTimeout, hostOf, managerUrl, migrateSpread, migrateTarget, sameServer, } from './node-cache.js';
-/** The connection protocol a shared connection speaks, sent as `rt` in every namespace's handshake. */
 export const SHARED_PROTOCOL = 2;
 const defaultManager = (url, options) => new Manager(url, options);
 export class Hub {
@@ -55,17 +13,11 @@ export class Hub {
         this.timers = new Set();
         this.stopWatchingCsp = null;
         this.closed = false;
-        /**
-         * The store's first read, for a store that can't be read at once (the
-         * SharedWorker's IndexedDB), FIRST_READ_WAIT_MS at most: a connection
-         * made meanwhile waits on it to pick its first node. Null once it is in.
-         */
         this.firstRead = null;
         this.server = options.server;
         this.random = options.random ?? Math.random;
         this.makeManager = options.manager ?? defaultManager;
         this.direct = options.direct !== false;
-        // Without direct connections no node is kept, nor read from what other products of the page kept.
         const store = this.direct ? options.store ?? null : null;
         this.storeReadsAtOnce = !store || !!store.readNow;
         if (store)
@@ -85,11 +37,6 @@ export class Hub {
         if (options.doc)
             this.watchCsp(options.doc);
     }
-    /**
-     * A product's namespace: on the first connection that doesn't have it yet,
-     * else on a new one. A rider goes only on a connection that holds another
-     * namespace, and is refused with `no_connection` when there is none.
-     */
     attach(spec, sink) {
         if (this.closed)
             throw new Error('the hub is closed');
@@ -108,7 +55,6 @@ export class Hub {
         }
         return conn.add(spec, sink);
     }
-    /** A rider whose connection went, at its `connect()`: onto another that holds a namespace, if one does. */
     reattach(member) {
         const conn = this.connections.find((c) => c.free(member.spec.namespace) && c.hasPrimary());
         if (conn)
@@ -116,18 +62,15 @@ export class Hub {
         else
             this.refuseRider(member);
     }
-    /** No connection to ride on: refused, and tried again at its `connect()`. */
     refuseRider(member) {
         queueMicrotask(() => {
             if (!member.gone)
                 member.sink.refused(new Error('no_connection'), false);
         });
     }
-    /** Whether a connection is up with a namespace that doesn't ride, which a rider may join. */
     holds() {
         return this.connections.some((c) => c.primaryConnected());
     }
-    /** The nodes kept for the next connections, best first: none while paused. */
     keptNodes() {
         return this.nodes.fresh(this.server);
     }
@@ -143,7 +86,6 @@ export class Hub {
     get isClosed() {
         return this.closed;
     }
-    /** A manager to `url`, which connects only when a socket of it does. */
     manager(url, timeout, reconnection) {
         const { path, options } = this.options;
         const manager = this.makeManager(url, {
@@ -173,13 +115,6 @@ export class Hub {
         clearTimeout(timer);
         this.timers.delete(timer);
     }
-    /**
-     * A site's CSP that leaves the nodes out of connect-src, heard at once from
-     * the page (connection.ts has the why): direct connections pause, a move
-     * to a blocked node is called off, and a connection connecting to one goes
-     * to the realtime server now. Only a page host has it: a SharedWorker's
-     * script answers to its own response's CSP, not the page's.
-     */
     watchCsp(doc) {
         const server = this.server;
         const onViolation = (event) => {
@@ -198,7 +133,6 @@ export class Hub {
         this.stopWatchingCsp = () => doc.removeEventListener('securitypolicyviolation', onViolation);
     }
 }
-/** A namespace's socket on a connection, and on a move's new one meanwhile: what carries a channel. */
 class Member {
     constructor(conn, spec, sink, hub) {
         this.conn = conn;
@@ -206,9 +140,7 @@ class Member {
         this.sink = sink;
         this.hub = hub;
         this.socket = null;
-        /** A rider waiting for its connection's other namespaces to connect. */
         this.parked = false;
-        /** Left, or its connection gone. */
         this.gone = false;
     }
     get id() {
@@ -225,7 +157,6 @@ class Member {
     connect() {
         if (this.gone)
             return;
-        // A rider whose connection went: onto another, if one is up.
         if (!this.conn) {
             this.hub.reattach(this);
             return;
@@ -235,13 +166,11 @@ class Member {
             return;
         }
         this.parked = false;
-        // Its connection connects every namespace once it knows where to.
         if (this.conn.starting)
             return;
         this.socket?.connect();
     }
     update() {
-        // The handshake is asked for at every connect.
     }
     close() {
         if (this.gone)
@@ -250,7 +179,6 @@ class Member {
         this.conn?.remove(this);
     }
 }
-/** A move's new socket, as the product's `ready` sees it: its listeners last until the switch. */
 class Pending {
     constructor(socket) {
         this.socket = socket;
@@ -308,7 +236,6 @@ class Move {
         this.target = target;
         this.request = request;
         this.entries = new Map();
-        /** The new manager's connection opened: a namespace refused there is no sign against the node. */
         this.opened = false;
         this.error = null;
         this.reject = () => { };
@@ -317,14 +244,12 @@ class Move {
         });
         this.failed.catch(() => { });
     }
-    /** Calls the move off: a refusal, a failed connect, the page's CSP, or the connection closing. */
     fail(error) {
         if (this.error)
             return;
         this.error = error;
         this.reject(error);
     }
-    /** Every namespace connected and ready, those that join meanwhile included. */
     async settled() {
         for (;;) {
             const batch = [...this.entries.values()];
@@ -337,22 +262,14 @@ class Move {
     }
 }
 export class Connection {
-    /**
-     * To the first cached node, else the realtime server itself. While the
-     * hub's first read is under way, made for the realtime server, and aimed
-     * at the first cached node once the read is in.
-     */
     constructor(hub, firstRead) {
         this.hub = hub;
         this.members = new Map();
         this.move = null;
         this.scheduled = null;
-        /** A `migrate` the move's new connection heard: taken once it is the current one. */
         this.deferred = null;
-        /** Namespaces whose socket left while its handshake was under way, until the server is told (drop). */
         this.closing = new Map();
         this.closed = false;
-        /** Waiting for the hub's first read of the node cache: its namespaces connect once it is in. */
         this.starting = false;
         const url = firstRead ? hub.server : hub.nodes.first(hub.server);
         this.manager = this.newManager(url, connectTimeout(url, hub.server), true);
@@ -370,7 +287,6 @@ export class Connection {
             }
         });
     }
-    /** Whether a namespace may go on this connection: neither on it, nor still leaving it. */
     free(namespace) {
         return !this.members.has(namespace) && !this.closing.has(namespace);
     }
@@ -400,7 +316,6 @@ export class Connection {
             member.parked = true;
         else if (!this.starting)
             member.socket.connect();
-        // Attached during a move: on the move's connection too, and the move waits for it.
         if (this.move && !member.spec.rides)
             this.join(this.move, member);
     }
@@ -416,7 +331,6 @@ export class Connection {
             entry.leave();
             this.drop(this.move.manager, entry.socket);
         }
-        // Riders with nothing left to ride on.
         if (!this.hasPrimary()) {
             for (const rider of [...this.members.values()]) {
                 this.members.delete(rider.spec.namespace);
@@ -443,21 +357,11 @@ export class Connection {
             member.conn = null;
         }
         this.members.clear();
-        // The manager closes with its last socket, and the server forgets every namespace of it.
         for (const socket of [...this.closing.values()])
             socket.disconnect();
         this.closing.clear();
         this.hub.forget(this);
     }
-    /**
-     * A namespace's socket off its manager, which socket.io closes once none
-     * is active. socket.io tells the server only of a connected socket's
-     * leaving: one whose handshake is under way, on a connection that stays,
-     * is closed once the server took it, or the server would keep it for as
-     * long as the connection lives. The namespace is busy on this connection
-     * until then, since the server can't tell two sockets of a namespace apart.
-     * `now` closes it at once, for a connection that closes anyway.
-     */
     drop(manager, socket, now = false) {
         if (!socket)
             return;
@@ -465,7 +369,6 @@ export class Connection {
         socket.removeAllListeners();
         const nsps = manager.nsps ?? {};
         const name = socket.nsp ?? '';
-        // A later attach of the namespace gets a socket of its own, not this one with its handshake.
         const forget = () => {
             if (nsps[name] === socket)
                 delete nsps[name];
@@ -505,13 +408,10 @@ export class Connection {
             }
             if (manager !== this.manager)
                 return;
-            // Online: the nodes that failed meanwhile leave the cache, and at a node a pause ends.
             const at = managerUrl(manager);
             this.hub.nodes.reached(at, server);
-            // Its reconnects wait as long as any connect to where it is now.
             aim(manager, at, server);
         });
-        // A connect that failed, once whatever namespaces it carries: the next cached node, then the realtime server.
         manager.on('error', (error) => {
             if (this.closed)
                 return;
@@ -534,7 +434,6 @@ export class Connection {
             if (this.closed || socket !== member.socket)
                 return;
             member.sink.opened(socket.id);
-            // The riders waiting for a namespace that doesn't ride.
             if (!member.spec.rides) {
                 for (const rider of this.members.values()) {
                     if (rider.spec.rides && rider.parked && !rider.gone) {
@@ -548,7 +447,6 @@ export class Connection {
             if (this.closed || socket !== member.socket)
                 return;
             member.sink.dropped(reason);
-            // A rider comes back only once a namespace that doesn't ride has.
             if (member.spec.rides && socket.active) {
                 socket.disconnect();
                 member.parked = true;
@@ -557,8 +455,6 @@ export class Connection {
         socket.on('connect_error', (error) => {
             if (this.closed || socket !== member.socket)
                 return;
-            // A refusal leaves the socket inactive. A rider refused for want of a connection tries again
-            // when a namespace that doesn't ride connects.
             if (!socket.active && member.spec.rides && error?.message === 'no_connection')
                 member.parked = true;
             member.sink.refused(error, socket.active);
@@ -569,7 +465,6 @@ export class Connection {
         if (this.closed)
             return;
         const manager = socket.io;
-        // The connection's business, never the product's.
         if (event === 'migrate') {
             this.onMigrate(manager, args[0]);
             return;
@@ -583,23 +478,19 @@ export class Connection {
             member.sink.deliver(event, args);
             return;
         }
-        // A move's new socket, before the switch: the product's `ready` alone hears it.
         const entry = this.move?.entries.get(member);
         if (entry?.socket === socket)
             entry.pending.fire(event, args);
     }
     onMigrate(manager, request) {
-        // The move's new connection: after it takes over.
         if (this.move && manager === this.move.manager) {
             this.deferred = request;
             return;
         }
         if (manager !== this.manager)
             return;
-        // Without direct connections, an offer of a node is no business of this connection.
         if (request?.reason === 'direct' && !this.hub.direct)
             return;
-        // A direct offer is decided on the stored cache: a pause another tab stored holds, however slow its first read.
         if (request?.reason === 'direct' && !this.hub.storeReadsAtOnce) {
             void this.hub.nodes.ready().then(() => this.schedule(manager, request));
             return;
@@ -612,7 +503,6 @@ export class Connection {
             return;
         const direct = request?.reason === 'direct';
         if (this.scheduled) {
-            // One move: a second offer changes nothing, and a drain replaces an offer.
             if (direct || !this.scheduled.direct)
                 return;
             this.hub.cancel(this.scheduled.timer);
@@ -620,13 +510,10 @@ export class Connection {
         }
         if (direct && this.hub.nodes.paused(server))
             return;
-        // A direct offer it can't use leaves the connection where it is (migrateTarget). Without direct connections a
-        // drain goes to the realtime server, whichever node it names, and nothing is kept.
         const named = migrateTarget(request, server, managerUrl(manager));
         const target = named && !this.hub.direct ? server : named;
         if (!target)
             return;
-        // Should the connection drop before its move, it reconnects there too, rather than to a node going away.
         aim(manager, target, server);
         if (this.hub.direct && direct)
             this.hub.nodes.offered(target, server, request?.nodes);
@@ -646,8 +533,6 @@ export class Connection {
             return;
         const from = this.manager;
         const direct = request?.reason === 'direct';
-        // A move to an offered node that fails pauses direct connections, so it waits as long as a
-        // connect to the realtime server does: a slow network is not a blocked one.
         const next = this.newManager(target, direct ? SERVER_CONNECT_TIMEOUT_MS : connectTimeout(target, server), false);
         const move = new Move(next, target, request);
         this.move = move;
@@ -663,7 +548,6 @@ export class Connection {
             this.switchTo(move, from);
         }
         catch {
-            // The move's connection goes whole, and the server forgets every namespace of it.
             for (const [member, entry] of move.entries) {
                 entry.pending.end();
                 this.drop(next, entry.socket, true);
@@ -674,11 +558,6 @@ export class Connection {
                 this.move = null;
             if (this.closed)
                 return;
-            // Where the old connection reconnects should it drop: the realtime server, which it reached
-            // before, rather than a target it could not; after a drain's target, the drain's next node.
-            // A direct offer's node that doesn't connect while the server answers pauses direct
-            // connections. One that connected but where a namespace wasn't taken or ready is no sign
-            // against the node.
             let fallback = server;
             if (!move.opened && !sameServer(target, server)) {
                 if (!direct)
@@ -696,11 +575,9 @@ export class Connection {
                 this.move = null;
         }
     }
-    /** A namespace on the move's connection: its socket there, the product's `ready` asked at once, its connect. */
     join(move, member) {
         const socket = this.socketFor(move.manager, member);
         const pending = new Pending(socket);
-        // Asked at once, so nothing the new socket hears after its connect is missed.
         const ready = member.sink.prepare(pending);
         ready.catch(() => { });
         const connected = new Promise((resolve, reject) => {
@@ -724,7 +601,6 @@ export class Connection {
             .then((value) => {
             entry.value = value;
         });
-        // A namespace refused, not ready, or not connected calls the whole move off, unless it left meanwhile.
         settled.catch((error) => {
             if (move.entries.get(member) === entry)
                 move.fail(error);
@@ -749,17 +625,14 @@ export class Connection {
             entry.pending.end();
         }
         move.manager.reconnection(true);
-        // Its reconnects wait for its node no longer than any connect to a node.
         aim(move.manager, move.target, server);
         if (this.hub.direct)
             this.hub.nodes.remember(move.target, server, move.request?.nodes);
-        // Its connect came before it took over, so the handlers skipped it.
         this.hub.nodes.reached(move.target, server);
         for (const [member, entry] of move.entries) {
             if (member.socket === entry.socket)
                 member.sink.moved(entry.value);
         }
-        // Riders: onto the new connection, now that a namespace that doesn't ride is up there.
         for (const rider of this.members.values()) {
             if (!rider.spec.rides || rider.gone)
                 continue;
@@ -772,7 +645,6 @@ export class Connection {
             rider.parked = false;
             rider.socket.connect();
         }
-        // Sockets still leaving the old connection go with it. Those leaving the new one wait there.
         for (const [name, socket] of [...this.closing]) {
             if (socket.io !== from)
                 continue;
@@ -785,7 +657,6 @@ export class Connection {
         if (deferred)
             this.onMigrate(move.manager, deferred);
     }
-    /** The old connection closes once the replies under way on it are in, three seconds at most. */
     retire(manager, sockets) {
         let waits = 0;
         const close = () => {
@@ -798,7 +669,6 @@ export class Connection {
         };
         close();
     }
-    /** The page's CSP blocked `host` (Hub.watchCsp). */
     blocked(host) {
         const server = this.hub.server;
         const move = this.move;
@@ -809,12 +679,10 @@ export class Connection {
         if (this.primaryConnected())
             return;
         const at = managerUrl(this.manager);
-        // A node this connection is connecting to, or one that failed it moments ago.
         if (host !== hostOf(at) && !this.hub.nodes.failures().some((url) => hostOf(url) === host))
             return;
         this.hub.nodes.pause(server);
         aim(this.manager, server, server);
-        // The attempt under way goes, and the next goes to the realtime server.
         const active = [...this.members.values()].filter((m) => m.socket?.active && !m.parked);
         for (const m of active)
             m.socket.disconnect();

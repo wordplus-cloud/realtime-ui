@@ -61,6 +61,9 @@ export interface SdkCall {
     state: 'ringing' | 'connecting' | 'connected' | 'reconnecting' | 'ended';
     endReason: string | null;
     remote: SdkRemoteMedia;
+    /** What this page sends now, null while it is off. A client without them says nothing. */
+    readonly camera?: MediaStreamTrack | null;
+    readonly microphone?: MediaStreamTrack | null;
     on( event: string, fn: Listener ): unknown;
     off( event: string, fn?: Listener ): unknown;
     add( user: CallUser ): Promise<SdkInvite>;

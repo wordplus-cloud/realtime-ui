@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {act, cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react";
 import {createRef, useState} from "react";
 import {EasyStreamApp} from "../../src/components/streams/index.ts";
 import {EmojiField, fieldText, type EmojiFieldHandle} from "../../src/components/streams/emoji-field.tsx";
@@ -213,6 +213,20 @@ describe( 'the chat\'s emoji field', () => {
 
         fireEvent.click( screen.getByText( 'Clear' ) );
         expect( box.childNodes.length ).toBe( 0 );
+    } );
+
+    it( 'says it is empty by data-empty, for its placeholder, from the start, once typed in and once cleared', async () => {
+        const { api } = renderer();
+        render( <Field emoji={ api } /> );
+        const box = screen.getByRole( 'textbox', { name: 'Say something…' } );
+        expect( box.hasAttribute( 'data-empty' ), 'drawn empty' ).toBe( true );
+
+        // jsdom delivers a MutationObserver's records some time later, where a browser does before it draws.
+        await act( async () => { type( box, 'So hot' ); } );
+        await waitFor( () => expect( box.hasAttribute( 'data-empty' ) ).toBe( false ) );
+
+        await act( async () => { fireEvent.click( screen.getByText( 'Clear' ) ); } );
+        await waitFor( () => expect( box.hasAttribute( 'data-empty' ), 'cleared once sent' ).toBe( true ) );
     } );
 
     it( 'is the chat\'s field where the site has a set: what is sent is the text, its emoji as characters', async () => {

@@ -6,6 +6,12 @@ import { PrivateCallScreen, usePrivateCall } from '../src/calls.ts';
 import type { SdkCall } from '../src/sdk/types.ts';
 import { devices, fakeCall, remote } from './fake-sdk-call.ts';
 
+// A computer that shares a screen, so the dock offers it unless the app refuses it.
+vi.mock( '../src/inc/calls/permissions.ts', async ( original ) => ( {
+    ...await original<typeof import( '../src/inc/calls/permissions.ts' )>(),
+    screenShareSupport: true,
+} ) );
+
 // A call between two on an app's own calls (Live Support's with visitors): usePrivateCall runs the SDK's call, and
 // PrivateCallScreen draws it as CallScreen draws a private call, without the group calls. Run on React and on Preact,
 // which Live Support's visitor panel draws it on.
@@ -20,8 +26,11 @@ afterEach( cleanup );
 // The call's media asked for once the screen is drawn: Preact runs effects after the paint, a tick after React.
 const settle = () => act( async () => { await new Promise( ( resolve ) => setTimeout( resolve, 0 ) ); } );
 
-function Call( { call, close }: { call: SdkCall; close: ( notice: string | null ) => void } ) {
-    const running = usePrivateCall( call, { name: 'Ann' }, close );
+let latest: ReturnType<typeof usePrivateCall> | null = null;
+
+function Call( { call, close, allowed }: { call: SdkCall; close: ( notice: string | null ) => void; allowed?: { camera?: boolean; screen?: boolean } } ) {
+    const running = usePrivateCall( call, { name: 'Ann' }, close, {}, allowed );
+    latest = running;
     return <PrivateCallScreen call={ running } />;
 }
 
@@ -80,5 +89,59 @@ describe( 'a call between two on the app\'s own calls', () => {
         expect( container.querySelector( '.wplus-call-wrap--window' ) ).not.toBeNull();
         await act( async () => { fireEvent.keyDown( document, { key: 'Escape' } ); } );
         expect( container.querySelector( '.wplus-call-wrap--window' ) ).toBeNull();
+    } );
+} );
+
+// The app's settings refusing the camera (Live Support's Video off: calls are voice only) or screen sharing: whatever
+// was asked, nothing refused is opened, sent or shown, and the dock offers neither.
+describe( 'a call that refuses the camera or screen sharing', () => {
+    it( 'offers the camera and sharing in its dock where nothing is refused', async () => {
+        const call = fakeCall( { state: 'connected' } );
+        const { container } = render( <Call call={ call } close={ () => {} } /> );
+        await settle();
+        expect( container.querySelector( '.wplus-disable-video, .wplus-enable-video' ) ).not.toBeNull();
+        expect( container.querySelector( '.wplus-switch-share-screen' ) ).not.toBeNull();
+    } );
+
+    it( 'with the camera refused, a video call is a voice call: the microphone alone sent, no camera to turn on, theirs not shown', async () => {
+        const call = fakeCall( { state: 'connected', type: 'video' } );
+        const { container } = render( <Call call={ call } close={ () => {} } allowed={ { camera: false } } /> );
+        await settle();
+
+        expect( call.sent.map( ( [ source ] ) => source ) ).toEqual( [ 'microphone' ] );
+        expect( container.querySelector( '.wplus-disable-video, .wplus-enable-video, .wplus-switch-camera-video' ) ).toBeNull();
+        expect( latest!.callInfo.type ).toBe( 'audio' );
+        expect( latest!.cameraAllowed ).toBe( false );
+
+        // The context's own press, as a key or a page's script would press it: nothing opens.
+        const asked = vi.mocked( navigator.mediaDevices.getUserMedia ).mock.calls.length;
+        await act( async () => { await latest!.enableCamera(); } );
+        expect( vi.mocked( navigator.mediaDevices.getUserMedia ).mock.calls.length ).toBe( asked );
+        expect( call.sent.map( ( [ source ] ) => source ) ).toEqual( [ 'microphone' ] );
+
+        // Their camera, should their page send one all the same: not drawn.
+        const camera = remote();
+        await act( async () => call.fire( 'remote', { ...call.remote, camera, media: { ...call.remote.media, camera: true, microphone: true } } ) );
+        expect( camera.on ).toEqual( [] );
+        expect( container.querySelector( '.video1' ) ).toBeNull();
+    } );
+
+    it( 'with sharing refused, no Share Screen, nothing shared from a press, and their screen not shown', async () => {
+        const call = fakeCall( { state: 'connected', type: 'audio' } );
+        const { container } = render( <Call call={ call } close={ () => {} } allowed={ { screen: false } } /> );
+        await settle();
+
+        expect( container.querySelector( '.wplus-switch-share-screen' ) ).toBeNull();
+        // The camera stays, as only sharing is refused.
+        expect( container.querySelector( '.wplus-enable-video' ) ).not.toBeNull();
+
+        await act( async () => { await latest!.enableShareScreen(); } );
+        expect( navigator.mediaDevices.getDisplayMedia ).not.toHaveBeenCalled();
+        expect( call.sent.map( ( [ source ] ) => source ) ).toEqual( [ 'microphone' ] );
+
+        const screen = remote();
+        await act( async () => call.fire( 'remote', { ...call.remote, screen, media: { ...call.remote.media, screen_share: true, microphone: true } } ) );
+        expect( screen.on ).toEqual( [] );
+        expect( container.querySelector( '.video2' ) ).toBeNull();
     } );
 } );

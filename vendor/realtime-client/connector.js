@@ -4,11 +4,6 @@ import { hostOf } from './node-cache.js';
 import { SharedNamespace } from './share.js';
 import { VERSION } from './version.js';
 export { VERSION };
-/**
- * Names of one realtime cluster, the first being its key. Its load balancer
- * routes by path whatever the host. A self-hosted server is a cluster of its
- * own.
- */
 export const SAME_CLUSTER = [
     ['ws.wordplus.cloud', 'cloud.better-messages.com', 'rest.wordplus.cloud'],
 ];
@@ -21,13 +16,11 @@ export class Connector {
         this.options = options;
         this.version = VERSION;
         this.hubs = new Map();
-        /** Namespaces several attaches share (share.ts), by cluster, path, namespace and key. */
         this.shared = new Map();
     }
     link(target, spec, sink) {
         if (!spec.share)
             return this.hub(target).attach(spec, sink);
-        // Attaches of one namespace with one key share its socket: one connection however many tabs.
         const key = keyOf(target) + '|' + spec.namespace + '|' + spec.share;
         let group = this.shared.get(key);
         if (!group) {
@@ -40,17 +33,14 @@ export class Connector {
         }
         return group.join(spec, sink);
     }
-    /** A product's namespace as a channel of its own. */
     attach(target, options) {
         const channel = new Channel(options);
         channel.bind(this.link(target, specOf(options), channel));
         return channel;
     }
-    /** Whether a connection to the target's cluster is up, which a namespace that rides may join. */
     holds(target) {
         return this.hubs.get(keyOf(target))?.holds() ?? false;
     }
-    /** The hub for the target's cluster, which is made by the first product that names it. */
     hub(target) {
         const key = keyOf(target);
         let hub = this.hubs.get(key);

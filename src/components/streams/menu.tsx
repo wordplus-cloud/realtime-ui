@@ -1,6 +1,6 @@
-import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode} from "react";
+import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject} from "react";
 import {Icon, type IconName} from "./icons.tsx";
-import {sharedMenus} from "./shared.ts";
+import {sharedMenus} from "../../inc/shared-page.ts";
 
 // A button that opens a menu above or below it: the player's settings, the studio's devices. It closes on
 // a choice, on Escape (focus back on its button), on Tab (focus moving on from its button), and on a click elsewhere;
@@ -48,40 +48,25 @@ function placeOwn( list : HTMLElement, anchor : HTMLElement, up : boolean, end :
     list.style.bottom = up ? 'calc(100% + ' + GAP_UP + 'px)' : 'auto';
 }
 
-export function MenuButton( props : {
-    icon : IconName;
-    label : string;
-    // Shown beside the icon; without it the button is the icon alone, named by `label`.
-    text? : string;
-    className? : string;
-    // Which way it opens from the button (default up, as from the player's bar).
-    placement? : 'up' | 'down';
-    align? : 'start' | 'end';
-    children : ( close : () => void ) => ReactNode;
-} ){
-    const [ open, setOpen ] = useState( false );
-    const box = useRef<HTMLDivElement>( null );
-    const button = useRef<HTMLButtonElement>( null );
-    const menu = useRef<HTMLDivElement>( null );
-    const id = useId();
-
-    const close = ( refocus = true ) => {
-        setOpen( false );
-        if( refocus ) button.current?.focus();
-    };
-
+// A menu or a card open beside its button: placed in the top layer, by the SDK's menus where the page has them, and here
+// without them (placeOwn). `close` is told whether the focus was in it, so its button gets it back.
+export function useBeside( open : boolean, button : RefObject<HTMLElement | null>, panel : RefObject<HTMLElement | null>, up : boolean, end : boolean, close : ( refocus : boolean ) => void ){
     // Handed to the SDK's menus, at the point beside its button where it opens, growing up from above it.
     useLayoutEffect( () => {
         const menus = sharedMenus();
-        const list = menu.current;
+        const list = panel.current;
         const anchor = button.current;
         if( ! open || ! menus || ! list || ! anchor ) return;
 
+        // Measured as wide as it will be there: no wider than the window less its edges, as the SDK's menus cap it.
+        // Measured at its CSS's narrower cap, its point was for a narrower menu: in Safari on an iPhone the Settings
+        // menu in full screen then ran past the window's edge as it widened, and was drawn sliding back in for a fifth
+        // of a second, its note dropping a line as it went.
+        list.style.maxWidth = ( ( document.documentElement.clientWidth || window.innerWidth ) - EDGE * 2 ) + 'px';
         const at = anchor.getBoundingClientRect();
-        const up = ( props.placement ?? 'up' ) === 'up';
         const handle = menus.open( list, {
             anchor,
-            x: ( props.align ?? 'end' ) === 'end' ? at.right - list.offsetWidth : at.left,
+            x: end ? at.right - list.offsetWidth : at.left,
             y: up ? at.top - GAP_UP : at.bottom + GAP_DOWN,
             origin: up ? 'bottom' : 'top',
             lift: true,
@@ -93,7 +78,7 @@ export function MenuButton( props : {
 
     // Without the SDK's menus: placed here (placeOwn), again as the page scrolls or the window changes.
     useLayoutEffect( () => {
-        const list = menu.current;
+        const list = panel.current;
         const anchor = button.current;
         if( ! open || sharedMenus() || ! list || ! anchor ) return;
 
@@ -111,7 +96,7 @@ export function MenuButton( props : {
             }
         }
 
-        const place = () => placeOwn( list, anchor, ( props.placement ?? 'up' ) === 'up', ( props.align ?? 'end' ) === 'end', lifted );
+        const place = () => placeOwn( list, anchor, up, end, lifted );
         place();
         window.addEventListener( 'scroll', place, true );
         window.addEventListener( 'resize', place );
@@ -125,12 +110,39 @@ export function MenuButton( props : {
             }
         };
     }, [ open ] );
+}
+
+export function MenuButton( props : {
+    icon : IconName;
+    label : string;
+    // Shown beside the icon; without it the button is the icon alone, named by `label`.
+    text? : string;
+    // A chevron after the text, where a button of the studio's bar opens a choice rather than doing it.
+    chevron? : boolean;
+    className? : string;
+    // Which way it opens from the button (default up, as from the player's bar).
+    placement? : 'up' | 'down';
+    align? : 'start' | 'end';
+    children : ( close : () => void ) => ReactNode;
+} ){
+    const [ open, setOpen ] = useState( false );
+    const box = useRef<HTMLDivElement>( null );
+    const button = useRef<HTMLButtonElement>( null );
+    const menu = useRef<HTMLDivElement>( null );
+    const id = useId();
+
+    const close = ( refocus = true ) => {
+        setOpen( false );
+        if( refocus ) button.current?.focus();
+    };
+
+    useBeside( open, button, menu, ( props.placement ?? 'up' ) === 'up', ( props.align ?? 'end' ) === 'end', close );
 
     useEffect( () => {
         if( ! open ) return;
 
-        // The checked item, or the first, takes focus.
-        const items = menu.current ? [ ...menu.current.querySelectorAll<HTMLElement>( '[role^="menuitem"]' ) ] : [];
+        // The checked item, or the first that can be done, takes focus.
+        const items = menu.current ? [ ...menu.current.querySelectorAll<HTMLElement>( '[role^="menuitem"]:not([disabled])' ) ] : [];
         ( items.find( ( i ) => i.getAttribute( 'aria-checked' ) === 'true' ) ?? items[0] )?.focus();
 
         // The SDK's menus close it themselves.
@@ -191,6 +203,7 @@ export function MenuButton( props : {
             >
                 <Icon name={ props.icon } />
                 { props.text && <span>{ props.text }</span> }
+                { props.text && props.chevron && <span className="wplus-live-stream-menu__chevron" aria-hidden="true"><Icon name="chevron-down" /></span> }
             </button>
             { open && (
                 <div
@@ -212,7 +225,8 @@ export function MenuHeading( props : { children : ReactNode } ){
     return <div className="wplus-live-stream-menu__heading" role="presentation">{ props.children }</div>;
 }
 
-// One of a set of choices, ticked when chosen; `hint` beside its name, `note` under it.
+// One of a set of choices, ticked when chosen; `hint` beside its name, `note` under it. An empty `hint` keeps its room
+// for one that comes while the menu is open (Auto's height), so the menu stays the size it opened at.
 export function MenuChoice( props : { checked : boolean, onSelect : () => void, children : ReactNode, hint? : string, note? : string } ){
     return (
         <button type="button" role="menuitemradio" aria-checked={ props.checked } className="wplus-live-stream-menu__item" onClick={ props.onSelect }>
@@ -221,16 +235,33 @@ export function MenuChoice( props : { checked : boolean, onSelect : () => void, 
                 { props.children }
                 { props.note && <span className="wplus-live-stream-menu__note">{ props.note }</span> }
             </span>
-            { props.hint && <span className="wplus-live-stream-menu__hint">{ props.hint }</span> }
+            { props.hint !== undefined && <span className="wplus-live-stream-menu__hint">{ props.hint }</span> }
         </button>
     );
 }
 
-export function MenuItem( props : { onSelect : () => void, children : ReactNode, icon? : IconName, danger? : boolean } ){
+// Something on or off on its own, ticked while on (music's Stereo and Loss protection); `note` under its name.
+export function MenuToggle( props : { checked : boolean, onSelect : () => void, children : ReactNode, note? : string } ){
     return (
-        <button type="button" role="menuitem" className={ 'wplus-live-stream-menu__item' + ( props.danger ? ' wplus-live-stream-menu__item--danger' : '' ) } onClick={ props.onSelect }>
+        <button type="button" role="menuitemcheckbox" aria-checked={ props.checked } className="wplus-live-stream-menu__item" onClick={ props.onSelect }>
+            <span className="wplus-live-stream-menu__tick">{ props.checked && <Icon name="check" /> }</span>
+            <span className="wplus-live-stream-menu__label">
+                { props.children }
+                { props.note && <span className="wplus-live-stream-menu__note">{ props.note }</span> }
+            </span>
+        </button>
+    );
+}
+
+// Something to do; `note` under its name saying what it does, `disabled` while it cannot be done yet.
+export function MenuItem( props : { onSelect : () => void, children : ReactNode, icon? : IconName, danger? : boolean, note? : string, disabled? : boolean } ){
+    return (
+        <button type="button" role="menuitem" className={ 'wplus-live-stream-menu__item' + ( props.danger ? ' wplus-live-stream-menu__item--danger' : '' ) } disabled={ props.disabled } onClick={ props.onSelect }>
             <span className="wplus-live-stream-menu__tick">{ props.icon && <Icon name={ props.icon } /> }</span>
-            <span className="wplus-live-stream-menu__label">{ props.children }</span>
+            <span className="wplus-live-stream-menu__label">
+                { props.children }
+                { props.note && <span className="wplus-live-stream-menu__note">{ props.note }</span> }
+            </span>
         </button>
     );
 }

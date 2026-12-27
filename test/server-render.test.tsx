@@ -33,3 +33,21 @@ it( 'renders every React component on the server, with or without the page\'s rt
         expect( renderToString( <Chat rt={ rt } room="chat:34:42" /> ) ).toBeTypeOf( 'string' );
     }
 } );
+
+// A form drawn on a server, before any script: the fields keep what was given, and the radio of a choice its answer.
+it( 'renders the fields of a form on the server, with what was given', async () => {
+    const { TextField, ParagraphField, ChoiceField, CheckboxesField, ConsentField } = await import( '../src/chat.ts' );
+    const html = renderToString( <>
+        <TextField id="name" label="Your name" name="lsf[name]" defaultValue="Klaus" />
+        <ParagraphField id="msg" label="Your message" defaultValue="Is it lost?" />
+        <ChoiceField id="about" label="What is it about" options={ [ 'An order', 'Wholesale' ] } defaultValue="An order" />
+        <CheckboxesField id="kinds" label="What you buy" options={ [ 'Beans' ] } defaultValue={ [ 'Beans' ] } />
+        <ConsentField id="consent" defaultChecked>I agree.</ConsentField>
+    </> );
+    expect( html ).toMatch( /<input[^>]*id="name"[^>]*value="Klaus"/ );
+    expect( html ).toMatch( /<textarea[^>]*id="msg"[^>]*>Is it lost\?<\/textarea>/ );
+    expect( html ).toMatch( /<input type="radio"[^>]*id="about-0"[^>]*checked=""/ );
+    expect( html ).not.toMatch( /id="about-1"[^>]*checked/ );
+    expect( html ).toMatch( /<input type="checkbox"[^>]*id="kinds-0"[^>]*checked=""/ );
+    expect( html ).toMatch( /<input type="checkbox"[^>]*id="consent"[^>]*checked=""/ );
+} );

@@ -87,7 +87,7 @@
         }
     }
 
-    &__tile[data-unusable] &__pick > img {
+    &__tile[data-unusable] .wplus-live-stream-effects__pick > img {
         opacity: 0.35;
     }
 
@@ -133,7 +133,7 @@
         }
     }
 
-    &__tile:hover &__remove {
+    &__tile:hover .wplus-live-stream-effects__remove {
         opacity: 1;
     }
 

@@ -36,6 +36,7 @@ import { GroupCall, type AskDevice, type GroupLink, type ModerationAct, type Per
 import { Invite } from './invite.js';
 import { type MediaSource } from './media.js';
 import { Stream } from './stream.js';
+import { type SiteRoute } from '../site.js';
 export type CallType = 'audio' | 'video';
 /**
  * What the page asks the site's calls route for: its line, its side of a call, a place in a room, who it may add to a
@@ -152,10 +153,7 @@ interface GroupOf {
 }
 export interface CallsOptions {
     /** The site's calls route and its headers (the PHP package's `wordplus/v1/realtime/calls`). By default, beside the rooms' auth route. */
-    calls?: {
-        endpoint: string;
-        headers?: Record<string, string>;
-    };
+    calls?: SiteRoute;
     /** Or a function that signs, in the route's place. */
     authorize?: (request: CallRequest) => Promise<CallGrant>;
     /** The rooms script (the mesh's room client), which the PHP package names. */
@@ -168,6 +166,14 @@ export interface CallsOptions {
     api?: string;
     /** Hold the page's line, so its user's calls ring here. Yes by default; a page without a signed-in user has none. */
     ring?: boolean;
+    /**
+     * The page's line, signed with the page (the PHP package's authorize_call() with `line`), so the page holds it with
+     * no request to the calls route. Asked for there as it runs out, as always.
+     */
+    line?: {
+        token: string;
+        exp: number;
+    };
 }
 /** What the page's calls' events give their listeners. */
 export interface CallsEvents {

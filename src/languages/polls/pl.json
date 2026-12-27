@@ -4,6 +4,11 @@
     "%d głosy",
     "%d głosów"
   ],
+  "Choose up to %d option": [
+    "Wybierz maksymalnie %d opcję",
+    "Wybierz maksymalnie %d opcje",
+    "Wybierz maksymalnie %d opcji"
+  ],
   "Ends in %d day": [
     "Kończy się za %d dzień",
     "Kończy się za %d dni",
@@ -38,9 +43,11 @@
   "Poll form\u0004Everyone sees who voted for each option.": "Wszyscy widzą, kto głosował na każdą opcję.",
   "Poll form\u0004Hide results until the poll ends": "Ukryj wyniki do końca ankiety",
   "Poll form\u0004Let members add options": "Pozwól członkom dodawać opcje",
+  "Poll form\u0004Move option %d": "Przenieś opcję %d",
   "Poll form\u0004Multiple answers": "Wiele odpowiedzi",
   "Poll form\u0004No one sees who voted for what. Each vote is still recorded, so each person votes once.": "Nikt nie widzi, kto na co głosował. Każdy głos jest zapisywany, więc każda osoba głosuje raz.",
   "Poll form\u0004Options": "Opcje",
+  "Poll form\u0004People have voted in this poll, so only its words can change.": "W tej ankiecie już głosowano, więc można zmienić tylko jej treść.",
   "Poll form\u0004Question": "Pytanie",
   "Poll form\u0004Quiz mode": "Tryb quizu",
   "Poll form\u0004Remove option": "Usuń opcję",
@@ -55,6 +62,8 @@
   "Poll form error\u0004Write a question.": "Wpisz pytanie.",
   "Poll form error\u0004Write the option, or remove it.": "Wpisz opcję lub ją usuń.",
   "Poll form, an empty option\u0004Option %d": "Opcja %d",
+  "Poll form, how many options one person may choose\u0004Any number": "Bez limitu",
+  "Poll form, how many options one person may choose\u0004Choices per person": "Liczba wyborów na osobę",
   "Poll form, quiz\u0004Explain the answer (optional)": "Wyjaśnij odpowiedź (opcjonalnie)",
   "Poll form, quiz\u0004Explanation": "Wyjaśnienie",
   "Poll form, quiz\u0004Mark the right answer with the circle beside it. Each person answers once.": "Zaznacz poprawną odpowiedź kółkiem obok niej. Każdy odpowiada tylko raz.",
@@ -64,6 +73,7 @@
   "Poll form, when voting stops\u0004In 1 day": "Za 1 dzień",
   "Poll form, when voting stops\u0004In 1 hour": "Za 1 godzinę",
   "Poll form, when voting stops\u0004In 1 week": "Za 1 tydzień",
+  "Poll form, when voting stops\u0004In 3 days": "Za 3 dni",
   "Poll form, when voting stops\u0004Never": "Nigdy",
   "Poll kind\u0004Anonymous poll": "Ankieta anonimowa",
   "Poll kind\u0004Anonymous quiz": "Quiz anonimowy",
@@ -76,6 +86,7 @@
   "Poll that has ended, over its results\u0004Poll ended": "Ankieta zakończona",
   "Poll that has ended, over its results\u0004Quiz ended": "Quiz zakończony",
   "Poll with hidden results\u0004Results show when the poll ends.": "Wyniki pojawią się po zakończeniu ankiety.",
+  "Poll with many options, folding them again\u0004Show fewer": "Pokaż mniej",
   "Poll with multiple answers\u0004Choose one or more": "Wybierz jedną lub więcej",
   "Poll, adding an option\u0004Add": "Dodaj",
   "Poll, adding an option\u0004Your option": "Twoja opcja",
@@ -87,5 +98,15 @@
   "Poll, who voted\u0004Show more": "Pokaż więcej",
   "Poll, who voted\u0004The votes could not be loaded.": "Nie udało się wczytać głosów.",
   "Poll, who voted\u0004Try again": "Spróbuj ponownie",
-  "Poll, who voted\u0004Votes": "Głosy"
+  "Poll, who voted\u0004Votes": "Głosy",
+  "Show all %d option": [
+    "Pokaż wszystkie opcje (%d)",
+    "Pokaż wszystkie opcje (%d)",
+    "Pokaż wszystkie opcje (%d)"
+  ],
+  "Up to %d option": [
+    "Maksymalnie %d opcja",
+    "Maksymalnie %d opcje",
+    "Maksymalnie %d opcji"
+  ]
 }

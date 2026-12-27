@@ -54,16 +54,22 @@ export interface SystemRowProps {
     icon?: IconName | null;
     /** When it happened, in full, in its tooltip. */
     title?: string;
+    /**
+     * How it is drawn: `pill`, the default, a centred pill in italic, or `line`, one quiet line in the colour of the
+     * meta with its icon, never italic and never in a pill, so a run of events weighs less than the words around them.
+     */
+    variant?: "pill" | "line";
     children: ReactNode;
 }
 
-/** An event in the conversation (someone joined, a call ended), centred as a pill. */
-export function SystemRow( { type, tone = "neutral", icon = "bolt", title, children }: SystemRowProps ) {
+/** An event in the conversation (someone joined, a call ended), centred as a pill, or as one quiet line. */
+export function SystemRow( { type, tone = "neutral", icon = "bolt", title, variant = "pill", children }: SystemRowProps ) {
+    const line = variant === "line";
     return (
-        <div className="wplus-system-row" data-system-type={ type ?? undefined }>
+        <div className="wplus-system-row" data-system-type={ type ?? undefined } data-variant={ line ? "line" : undefined }>
             <Tooltip label={ title ?? "" }>
                 <div className="wplus-system-row__pill" data-tone={ tone }>
-                    { icon !== null && <Icon name={ icon } size={ 11 } /> }
+                    { icon !== null && <Icon name={ icon } size={ line ? 13 : 11 } /> }
                     <span className="wplus-system-row__text">{ children }</span>
                 </div>
             </Tooltip>
@@ -338,12 +344,18 @@ export function HoverActions( { children }: { children: ReactNode } ) {
 
 // ─── THE PINNED TYPING LINE, THE EMPTY CONVERSATION ────────────────────
 
-/** Who is writing, under the last message: a small avatar beside a small bubble. */
-export function TypingPinned( { avatar, children }: { avatar?: ReactNode; children: ReactNode } ) {
+/**
+ * Who is writing, under the last message: a small avatar beside a small bubble. `status` is a line of what is under way
+ * beside the dots, such as an assistant looking something up ("Checking your repair"), in the bubble's quieter ink.
+ */
+export function TypingPinned( { avatar, status, children }: { avatar?: ReactNode; status?: ReactNode; children: ReactNode } ) {
     return (
         <div className="wplus-typing-pinned">
             { avatar }
-            <span className="wplus-typing-pinned__bubble">{ children }</span>
+            <span className="wplus-typing-pinned__bubble">
+                { children }
+                { status ? <span className="wplus-typing-pinned__status">{ status }</span> : null }
+            </span>
         </div>
     );
 }

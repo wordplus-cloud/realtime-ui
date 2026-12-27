@@ -3,6 +3,7 @@ export interface PictureLayer {
     quality: LayerQuality;
     width: number;
     height: number;
+    kbps?: number;
 }
 export interface VideoIn {
     codec: string | null;
@@ -30,6 +31,15 @@ export interface AudioIn {
     jitterMs: number;
     bufferMs: number;
     concealedPct: number;
+    stretchedPct?: number;
+}
+export interface PictureIn extends VideoIn {
+    from: string;
+    source: 'camera' | 'screen';
+}
+export interface SoundIn extends AudioIn {
+    from: string;
+    source: 'microphone' | 'screen';
 }
 export interface TransportIn {
     protocol: string | null;
@@ -79,7 +89,11 @@ export interface VideoOut {
     };
 }
 export interface AudioOut {
+    source: 'microphone' | 'screen';
     codec: string | null;
+    red: boolean | null;
+    maxKbps: number | null;
+    stereo: boolean | null;
     kbps: number;
     lossPct: number;
     jitterMs: number;
@@ -94,9 +108,10 @@ export interface SendingStats {
     at: number;
     video: VideoOut[];
     audio: AudioOut | null;
+    sounds: AudioOut[];
     transport: TransportOut | null;
 }
-export type PlaybackEventKind = 'joining' | 'joined' | 'first-frame' | 'stalled' | 'resumed' | 'reconnecting' | 'reconnected' | 'rejoined' | 'offline' | 'online' | 'quality' | 'error' | 'left' | 'published' | 'unpublished' | 'too-slow' | 'picture-off' | 'picture-retry' | 'hold';
+export type PlaybackEventKind = 'joining' | 'joined' | 'first-frame' | 'stalled' | 'resumed' | 'reconnecting' | 'reconnected' | 'rejoined' | 'offline' | 'online' | 'quality' | 'error' | 'left' | 'published' | 'unpublished' | 'too-slow' | 'picture-off' | 'picture-retry' | 'hold' | 'moved';
 export interface PlaybackEvent {
     at: number;
     kind: PlaybackEventKind;
@@ -111,12 +126,20 @@ export interface PlaybackSession {
     rejoins: number;
     errors: number;
 }
+export interface ChunksIn {
+    origin: string;
+    behindMs: number | null;
+    aheadMs: number;
+}
 export interface PlaybackStats {
     at: number;
     server: MediaServer | null;
     video: VideoIn | null;
     audio: AudioIn | null;
+    videos: PictureIn[];
+    sounds: SoundIn[];
     transport: TransportIn | null;
+    chunks?: ChunksIn | null;
     session: PlaybackSession;
     events: PlaybackEvent[];
 }

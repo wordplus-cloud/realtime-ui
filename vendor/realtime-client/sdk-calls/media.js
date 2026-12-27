@@ -1,14 +1,6 @@
-/**
- * The mesh's room client: WordPlus Mesh's @wordplus/rtc-client, built as a script of its own
- * (`realtime-rooms.min.js`, window.WordPlusRTC) and loaded only when a page first needs a room: a group call,
- * or a call between two people that leaves the direct path. Every page that only places direct calls never loads it.
- */
 import { RealtimeError } from '../errors.js';
 let loading = null;
-// The room client's global: WordPlusRTC, or the one a rooms script built before @wordplus/rtc-client 1.0.0 set, when
-// the newest copy on a site is still that old.
 const roomClient = () => globalThis.WordPlusRTC ?? globalThis['Livekit' + 'Client'];
-/** The room client, from `url` the first time: the script the PHP package names in the page's settings (`rooms`). */
 export function loadRoomClient(url) {
     const ready = roomClient();
     if (ready?.Room)
@@ -27,12 +19,10 @@ export function loadRoomClient(url) {
                 reject(new RealtimeError('rooms_script_broken'));
                 return;
             }
-            // Its errors only, as Better Messages keeps it: its info and warnings are its own business.
             try {
                 lib.setLogLevel?.('error');
             }
             catch {
-                /* an older client */
             }
             resolve(lib);
         };
@@ -44,13 +34,7 @@ export function loadRoomClient(url) {
     });
     return loading;
 }
-/** @deprecated The same under its old name: `loadRoomClient()`. */
 export const loadLiveKit = loadRoomClient;
-/**
- * The room client's encryption worker, which encrypts and decrypts every frame: `realtime-rooms-e2ee.worker.js` beside the
- * rooms script unless the page names it. A worker starts only from the page's own address, so one served from another
- * (a site whose plugin files come from a CDN) starts from its text instead.
- */
 export async function encryptionWorker(url, rooms) {
     const from = url || (rooms ? rooms.replace(/realtime-rooms\.min\.js/, 'realtime-rooms-e2ee.worker.js') : '');
     if (!from || from === rooms || typeof Worker === 'undefined')
@@ -79,5 +63,4 @@ export function kitSource(lib, source) {
         return 'screen_share_audio';
     return null;
 }
-/** How long a join may wait for a place on the mesh: a full mesh adds a server within minutes. */
 export const MESH_JOIN_BUDGET_MS = 5 * 60000;

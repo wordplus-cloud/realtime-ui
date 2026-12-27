@@ -88,7 +88,8 @@ export interface StudioEffects {
  * Follows the host's choice on the camera and the microphone this window sends (`sends`), each while it is on: the
  * effect goes on the track itself, which sends what it gives, before going live too, so the preview shows what the
  * viewers will see and the camera's check measures it as it goes out (realtime-client's checkCamera). A microphone in
- * original sound gets no noise removal: it goes out as it hears.
+ * original sound gets no noise removal: it goes out as it hears. Nor does one whose host never chose it: the app's
+ * default (UiHost.noiseDefault) is for calls, as a stream may be music.
  */
 export function useStudioEffects( client : EasyStreamClient, props : { sends : boolean, camera : boolean, microphone : boolean, originalSound : boolean } ) : StudioEffects {
     const chosen = useEffectsChoice();
@@ -111,8 +112,8 @@ export function useStudioEffects( client : EasyStreamClient, props : { sends : b
     }, [ camera, chosen.camera, JSON.stringify( chosen.tune ), chosen.camera.startsWith( 'own:' ) ? own : 0 ] );
 
     useEffect( () => {
-        if( microphone ) follow( applyEffect( microphone, 'noise' ) );
-    }, [ microphone, chosen.noise ] );
+        if( microphone ) follow( applyEffect( microphone, 'noise', false, false ) );
+    }, [ microphone, chosen.noise && ! chosen.noiseAuto ] );
 
     const cameraState = useEffectState( 'camera' );
     const noiseState = useEffectState( 'noise' );
@@ -333,9 +334,9 @@ function TuneGlyph(){
  * device struggles with it. Off, and said so, while the microphone goes out in original sound, as it hears.
  */
 export function NoiseChoice( props : { original : boolean } ){
-    const { noise } = useEffectsChoice();
+    const { noise, noiseAuto } = useEffectsChoice();
     const state = useEffectState( 'noise' );
-    const on = noise && ! props.original;
+    const on = noise && ! noiseAuto && ! props.original;
 
     return (
         <div className="wplus-live-stream-effects wplus-live-stream-effects--noise">

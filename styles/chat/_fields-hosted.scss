@@ -1,0 +1,8 @@
+// The fields of a form for a host that sets every --wplus-form-field-… colour itself, in a shadow root of its own that no
+// page's rules reach (Live Support's panel): the rules of _fields.scss with no fallback to the kit's tokens, so no token
+// of the kit comes with them, and no armor against a theme's rules (:not(#\9)). An app takes chat/fields or this one.
+
+$form-field-fallbacks: false;
+$form-field-armor: "";
+
+@import "fields";

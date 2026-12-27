@@ -31,8 +31,22 @@ function importsOf( file: string ): Array<{ module: string, names: string[] }> {
     return found;
 }
 
+// The files entry (src/files.ts): the chat entry's own files' rules, the very functions, and nothing of React with them,
+// for a page with no framework (Live Support's form on a page).
+it( 'gives the files\' rules alone, the very ones of the chat entry, with no React', async () => {
+    const files = await import( '../src/files.ts' ) as Record<string, unknown>;
+    const chat = await import( '../src/chat.ts' ) as Record<string, unknown>;
+    expect( Object.keys( files ).sort() ).toEqual( [ 'UploadError', 'bytesLabel', 'fileBadgeOf', 'fileKindOf', 'routeUploader', 'shownUrl' ] );
+    for ( const name of Object.keys( files ) ) expect( files[ name ], name ).toBe( chat[ name ] );
+
+    const { build } = await import( 'esbuild' );
+    const result = await build( { entryPoints: [ join( src, 'files.ts' ) ], bundle: true, write: false, format: 'esm', minify: true, metafile: true, logLevel: 'error' } );
+    expect( Object.keys( result.metafile.inputs ).map( ( input ) => input.replace( /^.*?src\//, 'src/' ) ).sort() ).toEqual( [ 'src/files.ts', 'src/sdk/files-core.ts' ] );
+    expect( result.outputFiles[ 0 ].text.length ).toBeLessThan( 3000 );
+} );
+
 it( 'every view imports only what the public entries export', async () => {
-    const entries = [ await import( '../src/index.ts' ), await import( '../src/calls.ts' ), await import( '../src/streams.ts' ), await import( '../src/recording.ts' ), await import( '../src/chat.ts' ), await import( '../src/polls.ts' ) ];
+    const entries = [ await import( '../src/index.ts' ), await import( '../src/calls.ts' ), await import( '../src/streams.ts' ), await import( '../src/recording.ts' ), await import( '../src/chat.ts' ), await import( '../src/polls.ts' ), await import( '../src/forms.ts' ) ];
     const exported = new Set<unknown>( entries.flatMap( ( entry ) => Object.values( entry ) ) );
     const views = files( join( src, 'components' ) ).filter( ( file ) => /\.tsx?$/.test( file ) );
     const missing: string[] = [];

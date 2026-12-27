@@ -340,6 +340,39 @@
     }
 }
 
+// A choice among the settings, the transcript's: what it is now, and its switch at the row's end.
+.wplus-call-wrap .wplus-call-dialog-choice {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+
+    // A 44px target, in a row as high as the others.
+    &::before {
+        content: "";
+        position: absolute;
+        inset: -12px -8px;
+    }
+
+    // Taller than the row's text, which it leaves on the label's line.
+    .wplus-call-moderation-switch {
+        @include wplus-call-switch;
+        margin-block: -2px;
+    }
+
+    &[data-on] .wplus-call-moderation-switch { @include wplus-call-switch-on; }
+
+    &:focus-visible {
+        outline: 2px solid rgba(var(--wplus-color-accent), 1);
+        outline-offset: 3px;
+        &:not(#\9) { border-radius: 6px; }
+    }
+}
+
 // Remove and Ban from Calls' length (ban-dialog.tsx): a number and its unit on one row.
 .wplus-call-wrap .wplus-call-ban-label {
     display: block;

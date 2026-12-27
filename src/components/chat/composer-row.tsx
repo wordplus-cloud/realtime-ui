@@ -2,6 +2,7 @@ import React, { useEffect, useRef, type KeyboardEvent, type ReactNode } from "re
 import IconButton from "../../primitives/icon-button.tsx";
 import { isFirefox, isMobile } from "../../inc/functions/browser-info.ts";
 import { __, _nx, _x, sprintf } from "../../inc/globals.ts";
+import useEmptyMark from "../../inc/hooks/empty-mark.ts";
 
 // The composer's row, Better Messages' (its composer.tsx): the attachment button, the editor, the counter, the
 // formatting and picker buttons, the camera, and the accent slot that is the microphone with nothing to send and Send
@@ -45,6 +46,12 @@ export interface ComposerRowProps {
     attachLabel?   : string;
     /** Send's name and tooltip in an app's words, while the message is within its length: the package's by default. */
     sendLabel?     : string;
+    /**
+     * What stands in the accent slot instead of the microphone and the icon Send, while not editing and within the
+     * length: a host's own Send, such as the kit's SendButton with its word and split.
+     * A slot rather than SendButton's props, so a host that never draws it (the visitor panel) never carries it.
+     */
+    sendSlot?      : ReactNode;
     // Absent when no picker is available at all: the button is then not drawn.
     onEmojiClick?  : ( e: React.MouseEvent ) => void;
     pickerLabel?   : string;
@@ -85,6 +92,7 @@ export function ComposerRow( {
     onAttachClick,
     attachLabel: givenAttachLabel,
     sendLabel,
+    sendSlot,
     onEmojiClick,
     pickerLabel,
     pickerIcon = "smile",
@@ -94,6 +102,8 @@ export function ComposerRow( {
 }: ComposerRowProps ) {
     const ownEditableRef = useRef<HTMLDivElement | null>( null );
     const editableRef = givenEditableRef ?? ownEditableRef;
+    // For the placeholder, in place of :empty (the hook says why).
+    useEmptyMark( editableRef );
     const beforeInputRef = useRef( onBeforeInput );
     beforeInputRef.current = onBeforeInput;
     useEffect( () => {
@@ -234,7 +244,10 @@ export function ComposerRow( {
             { /* The accent slot: with nothing to send it is the microphone, once there is text or files it is Send.
                  Over the length limit it stays Send, greyed, and a press still reaches onSend, which says why.
                  keepFocus on a computer, so the next message can be typed at once. */ }
-            { ( ! hasContent && ! isEdit && ! sending && canRecordVoice ) ? (
+            { ( sendSlot && ! isEdit && ! overLimit ) ? (
+                // The host's own Send, such as SendButton with its word and split.
+                sendSlot
+            ) : ( ! hasContent && ! isEdit && ! sending && canRecordVoice ) ? (
                 <IconButton icon="mic"
                             label={ __( "Record Voice Message", "bp-better-messages" ) }
                             emphasis="accent" size={ 18 }

@@ -45,8 +45,8 @@ export interface ConnectorOptions {
     /** socket.io's options for every connection. WebSocket only by default, as every product had it. */
     options?: Partial<ManagerOptions>;
     /**
-     * False for a page on another website (embedded.ts): its connections go through the realtime server's own name
-     * alone, never to a node directly, and keep no node (hub.ts). True by default.
+     * False: its connections go through the realtime server's own name alone, never to a node directly, and keep no
+     * node (hub.ts). True by default, a page on another website included (embedded.ts).
      */
     direct?: boolean;
     /** Stand-ins for tests. */
@@ -55,7 +55,7 @@ export interface ConnectorOptions {
 }
 export declare class Connector implements ConnectorApi {
     private readonly options;
-    readonly version = "1.0.87";
+    readonly version = "1.0.196";
     private readonly hubs;
     /** Namespaces several attaches share (share.ts), by cluster, path, namespace and key. */
     private readonly shared;

@@ -100,7 +100,7 @@ describe( 'the test stream in the studio', () => {
         // Its chat, which the page shares, and the devices' setup under it.
         expect( studio.getAllByRole( 'tab' ).map( ( t ) => t.textContent ) ).toEqual( [ 'Chat', 'Stream' ] );
         expect( studio.getByPlaceholderText( 'Say something…' ) ).toBeTruthy();
-        expect( studio.getByText( 'Best quality' ) ).toBeTruthy();
+        expect( studio.getByText( 'Resolution' ) ).toBeTruthy();
         // Nothing of connecting while it runs: the end says it.
         expect( within( bar( part ) ).queryByRole( 'link', { name: 'Connect to go live' } ) ).toBeNull();
 
@@ -127,7 +127,7 @@ describe( 'the test stream in the studio', () => {
     it( 'keeps the bar with everything turned off, for the devices and its end', () => {
         const { at } = show( { ...unconnected, test: { started_at: Date.now(), ended_at: null, watching: 1, watch: false } }, [ 'studio-page' ], { options: options( watchPage ) } );
         const part = at( 'studio-page' );
-        expect( within( bar( part ) ).getByRole( 'button', { name: 'Camera' } ) ).toBeTruthy();
+        expect( within( bar( part ) ).getByRole( 'button', { name: 'Video' } ) ).toBeTruthy();
         expect( within( bar( part ) ).getByRole( 'button', { name: 'End test' } ) ).toBeTruthy();
         // The way to watch it alone, no sources to choose.
         expect( within( part ).getByRole( 'button', { name: 'Watch it as viewers do' } ) ).toBeTruthy();

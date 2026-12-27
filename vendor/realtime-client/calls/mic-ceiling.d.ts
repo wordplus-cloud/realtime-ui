@@ -7,6 +7,12 @@ export declare const MIC_CEILING_SLOW = 32000;
 export declare const MIC_SLOW_BELOW = 600000;
 /** And the one it has to reach to stop counting: above where it comes down, so the ceiling doesn't flap around one mark. */
 export declare const MIC_BACK_AT = 750000;
+/**
+ * The estimate under which a direct call's microphone does not wait for that hold once the picture suffers too. An upload
+ * that fell from 3 Mbit/s to 200 kbit/s read 145 two seconds later, and the microphone, some 130 kbps of it at 64 in RED,
+ * came down 12 to 18 s after the fall, the picture standing still for 11 to 15 s of that (25 Dec 2026).
+ */
+export declare const MIC_SQUEEZED_BELOW = 400000;
 /** How long a reading has to hold before the ceiling follows it. */
 export declare const MIC_HOLD_MS = 10000;
 /** A room's estimate under which an upload counts as slow. */
@@ -29,26 +35,44 @@ export declare const ROOM_MIC_LOSS_HEAVY = 0.12;
 export declare const ROOM_MIC_HEAVY_HOLD_MS = 4000;
 /** What a microphone's packet costs beside what the sender counts of it: its IP and UDP headers and SRTP's tag, in bytes. */
 export declare const MIC_PACKET_OVERHEAD = 38;
+/** A direct microphone's cumulative packet counts from its sender and the other side's RTCP reports. */
+export interface VoiceSample {
+    track: MediaStreamTrack;
+    id: string;
+    remoteId?: string;
+    sent: number;
+    lost: number | null;
+    rtt: number | null;
+}
 export declare class MicCeiling {
     private slow;
     private leavingSince;
+    private speech?;
     private readonly slowBelow;
     private readonly backAt;
     constructor(slowBelow?: number, backAt?: number);
     get bitrate(): number;
     /** Whether it has come down. */
     get lowered(): boolean;
+    /** Keep the current limit but require a fresh run of readings on the new path. */
+    interrupt(): void;
+    private voiceStruggling;
     /**
      * One stats reading: the sender's estimate in bits per second, null when it gave none, and whether video went out
      * since the last. downHold is how long a reading has to hold for the ceiling to come down on it, where that is less
      * than the hold either way. Answers whether the ceiling changed.
      */
-    review(now: number, estimate: number | null, videoSending: boolean, downHold?: number): boolean;
+    review(now: number, estimate: number | null, videoSending: boolean, downHold?: number, voice?: VoiceSample): boolean;
 }
-/** A video's track as the room client has it (@wordplus/rtc-client 1.0.23's LocalVideoTrack): the ceilings on what it sends. */
+type RoomPictureCaps = PictureCaps & {
+    singleScreenLayer?: boolean;
+};
+/** Older room clients can still apply the numeric ceilings alone. */
 export interface RoomVideoCaps {
-    setMeshCaps?(caps: Partial<PictureCaps>): Promise<void> | void;
-    getMeshCaps?(): Partial<PictureCaps>;
+    readonly canLimitScreenLayers?: boolean;
+    setMeshCaps?(caps: Partial<RoomPictureCaps>): Promise<void> | void;
+    getMeshCaps?(): Partial<RoomPictureCaps>;
+    hasPendingMeshCaps?(): boolean;
 }
 /** What a room's microphone reads of its local participant: the library's, by its shape. */
 export interface RoomSending {
@@ -63,7 +87,7 @@ export interface RoomSending {
 }
 export interface RoomMicOptions {
     readMs?: number;
-    /** The microphone's ceiling moved: where to, and the estimate it was read on (null with no video going out). */
+    /** The new ceiling and the estimate used for the decision, if any. */
     onChange?: (bitrate: number, estimate: number | null) => void;
     /** The picture took a step for the sound's sake (picture-steps.ts): how many steps down it is now, 0 all of it. */
     onPicture?: (step: number, estimate: number | null) => void;
@@ -73,7 +97,7 @@ export interface RoomMicOptions {
 /**
  * A room's microphone kept under its ceiling on a slow upload, the estimate read from the video it sends, which is what
  * the ceiling waits for, as long as the upload holds that video back or the microphone is being lost; and with no video
- * going out, on its node's count of it lost alone, from which it stays down while it is alone. The participant is asked for at each reading, so a
+ * going out, on the node's loss count until the same path shows a sustained recovery. Each reading looks up the participant so a
  * reconnect's new senders and a room moved to are followed: each microphone's sender keeps the ceiling it was published
  * with, the node's mic.kbps, to go back up to. onChange is told when the ceiling moves. Answers its stop.
  *
@@ -83,3 +107,4 @@ export interface RoomMicOptions {
  * begins and ends.
  */
 export declare function watchRoomMic(local: () => RoomSending | null | undefined, options?: RoomMicOptions): () => void;
+export {};

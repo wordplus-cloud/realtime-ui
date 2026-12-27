@@ -81,6 +81,36 @@
     }
 }
 
+// A switch on the call's dark cards: Host Controls' and People's rows, and a choice in a dialog. Its row turns it on.
+@mixin wplus-call-switch {
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 20px;
+    &:not(#\9) { border-radius: var(--wplus-radius-pill); }
+    background: rgba(255, 255, 255, 0.2);
+    transition: background 0.15s ease;
+
+    &::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        inset-inline-start: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 1);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        transition: inset-inline-start 0.15s ease;
+    }
+}
+
+@mixin wplus-call-switch-on {
+    background: rgba(var(--wplus-color-accent), 1);
+
+    &::after { inset-inline-start: 17px; }
+}
+
 // One round stage control. 2.0 renders every call button as a bare span
 // with a class per action; the tone comes from the class or, for the
 // latched extras (sharing, picture in picture), from data-active.
@@ -733,7 +763,10 @@
             height: 100%;
         }
 
-        img {
+        // The face's own picture. Not the picture of a face drawn as letters (AvatarFace's `letters`, as Live Support
+        // draws its people), which lies over its letters (presence/_presence.scss): taken into the flow, it stood beside
+        // them, 100px wide in the 100px circle, and pushed the letters to its edge.
+        img:not(.wplus-avatar-letters__picture) {
             display: block;
             position: static;
             width: 100px;
@@ -1090,7 +1123,10 @@
 }
 
 .wplus-call-wrap .wplus-private-call:hover > .wplus-call-controls.wplus-show-on-hover,
-.wplus-call-wrap .wplus-private-call.wplus-tapped > .wplus-call-controls.show-on-tap {
+.wplus-call-wrap .wplus-private-call.wplus-tapped > .wplus-call-controls.show-on-tap,
+// A menu opened from the dock (the reactions row, More) is drawn in the call, not in the dock: the dock stays with it
+// while it is open, as it does for the device settings.
+.wplus-call-wrap .wplus-private-call:has(> .wplus-call-popover) > .wplus-call-controls {
     opacity: 1;
     visibility: visible;
     transform: none;
@@ -1531,12 +1567,21 @@
             }
         }
 
-        // Raised hand: top end.
-        .wplus-hand-raised-status {
+        // "Viewer" and a raised hand, top end, in one row: the hand in the
+        // corner, the badge beside it.
+        .wplus-tile-marks {
             position: absolute;
             z-index: 2;
             top: 8px;
             inset-inline-end: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 0;
+        }
+
+        .wplus-hand-raised-status {
+            display: inline-flex;
             padding: 0;
             text-align: start;
 
@@ -1549,18 +1594,8 @@
             }
         }
 
-        // Listener in a broadcast: top end, sliding under the raised-hand
-        // chip when the listener has a hand up.
         .wplus-viewer-badge {
-            position: absolute;
-            z-index: 2;
-            top: 8px;
-            inset-inline-end: 8px;
             display: inline-flex;
-        }
-
-        .wplus-hand-raised-status + .wplus-viewer-badge {
-            top: 40px;
         }
 
         .wplus-viewer-badge {
@@ -1889,7 +1924,10 @@
                     display: block;
                 }
 
-                img {
+                // The face's picture, not the emoji of a reaction drawn as an image in its mark there (TileReaction, sized
+                // in _reactions.scss): at the face's 40px in the 28px mark, the emoji was squeezed to 26 by 40.
+                > img,
+                > :not(.wplus-tile-reaction) img {
                     display: block;
                     width: 40px;
                     height: 40px;
@@ -2038,9 +2076,12 @@
 // Over the page at the window's size, above a site's header and the
 // messenger's own overlays and below its toasts (2147483601), with the page
 // under it held still. Full Screen from here makes the same element the whole
-// screen, and leaving that comes back to this.
+// screen, and leaving that comes back to this. Where the host's element fills
+// the window with the chat beside the call (`--hosted`, the context's
+// `windowElement`), the host sizes that element, marked
+// `data-wplus-call-window`, and the call keeps its place in it.
 
-.wplus-call-wrap.wplus-call-wrap--window {
+.wplus-call-wrap.wplus-call-wrap--window:not(.wplus-call-wrap--hosted) {
     position: fixed;
     inset: 0;
     z-index: 2147483000;
@@ -2076,6 +2117,8 @@ html.wplus-call-windowed body {
 @import "touch";
 // The REC mark at the start of the dock while a recording runs (recording.tsx).
 @import "recording";
+// A recording on a computer and a screenshot (capture.tsx): their REC beside the site's, and their notes.
+@import "local-capture";
 
 // ─── Moderation: Host Controls, a person's menu, a locked microphone ──────
 //
@@ -2089,6 +2132,12 @@ html.wplus-call-windowed body {
 @keyframes wplus-call-popover-down {
     from { opacity: 0; transform: translateY(-4px) scale(0.98); }
     to   { opacity: 1; transform: none; }
+}
+
+// In a call between two the corner pictures (z-index 9) lay over the menus opened from the dock, the reactions row
+// and More, which open above it where the pictures sit. A menu is what was just asked for: over them, as the dock is.
+.wplus-call-wrap .wplus-private-call > .wplus-call-popover {
+    z-index: 10;
 }
 
 @keyframes wplus-call-popover-up {
@@ -2308,34 +2357,9 @@ html.wplus-call-windowed body {
     }
 
     // On / off, for the room's rules.
-    .wplus-call-moderation-switch {
-        position: relative;
-        flex: none;
-        width: 34px;
-        height: 20px;
-        &:not(#\9) { border-radius: var(--wplus-radius-pill); }
-        background: rgba(255, 255, 255, 0.2);
-        transition: background 0.15s ease;
+    .wplus-call-moderation-switch { @include wplus-call-switch; }
 
-        &::after {
-            content: "";
-            position: absolute;
-            top: 3px;
-            inset-inline-start: 3px;
-            width: 14px;
-            height: 14px;
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 1);
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-            transition: inset-inline-start 0.15s ease;
-        }
-    }
-
-    .wplus-call-moderation-row[data-on] .wplus-call-moderation-switch {
-        background: rgba(var(--wplus-color-accent), 1);
-
-        &::after { inset-inline-start: 17px; }
-    }
+    .wplus-call-moderation-row[data-on] .wplus-call-moderation-switch { @include wplus-call-switch-on; }
 
     .wplus-call-moderation-danger {
         color: rgba(255, 150, 140, 1);
@@ -3692,6 +3716,62 @@ html.wplus-call-windowed body {
     }
 }
 
+// Lower Hand on a hand's toast, the toast standing over the top tile's own
+// hand chip for its seconds.
+.wplus-call-wrap .wplus-call-host-toast-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 28px;
+    height: 28px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    &:not(#\9) { border-radius: var(--wplus-radius-pill); }
+    background: rgba(var(--wplus-color-warning), 1);
+    color: rgba(17, 19, 24, 1);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &:hover {
+        filter: brightness(1.08);
+    }
+
+    &[data-busy] {
+        cursor: default;
+    }
+}
+
+// A hand that just went up, for a moderator (fresh-hands.ts): the person's
+// tile ringed in the hand's amber, pulsing, for the toast's ten seconds, so
+// the eye finds them in a full room. Over the picture and under the chips,
+// and never in the way of a press.
+.wplus-call-wrap .wplus-group-call-input-video-inner.wplus-hand-fresh::after,
+.wplus-call-wrap .wplus-group-call-input-audio-inner.wplus-hand-fresh::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 3px solid rgba(var(--wplus-color-warning), 1);
+    border-radius: inherit;
+    box-shadow: inset 0 0 22px rgba(var(--wplus-color-warning), 0.4);
+    pointer-events: none;
+    animation: wplus-call-hand-fresh 1.2s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+@keyframes wplus-call-hand-fresh {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.35; }
+}
+
 // The call effects in the device settings.
 @import "effects";
 
@@ -3703,6 +3783,9 @@ html.wplus-call-windowed body {
 
 // The call's keys, named at the end of a menu's rows.
 @import "keys";
+
+// Emoji reactions: the dock's row, the emoji rising over the stage, the mark on a tile (reactions.tsx).
+@import "reactions";
 
 // ─── The person's own upload jammed (jam-tip.tsx, upload-jam.tsx) ─────────────────────
 // Said small. On the connection badge a warning glyph in the amber stands in

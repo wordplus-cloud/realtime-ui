@@ -54,8 +54,12 @@ export declare const LIP_SYNC: {
  * lipsync.maxStepMs, playout.maxHoldMs): live, read at every look.
  */
 export declare function lipSyncNumbers(settings?: CallSettings | null): typeof LIP_SYNC;
+interface PictureProgress {
+    frames?: number;
+    ssrc?: number;
+}
 /** Each pair's readings since its holds last moved, by its picture's receiver. */
-export type LipSyncState = WeakMap<SyncReceiver, {
+export type LipSyncState = WeakMap<SyncReceiver, PictureProgress & {
     lags: number[];
 }>;
 /**
@@ -77,3 +81,4 @@ export declare function closeAudioOutput(): void;
  * can't tell or can't hold: the caller's own rule then holds the pair.
  */
 export declare function syncPair(pair: SyncPair, state: LipSyncState, base: number, soundDelay?: number, n?: typeof LIP_SYNC): Promise<number | null>;
+export {};

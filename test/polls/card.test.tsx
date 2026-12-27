@@ -92,6 +92,26 @@ describe( 'PollCard', () => {
         expect( onVote ).toHaveBeenCalledWith( [ 1, 3 ] );
     } );
 
+    it( 'takes no tick past a poll’s limit on the picks until one comes off', () => {
+        const onVote = vi.fn();
+        const four = { options: [ { id: 1, text: 'Ann' }, { id: 2, text: 'Ben' }, { id: 3, text: 'Cy' }, { id: 4, text: 'Di' } ], counts: { 1: 0, 2: 0, 3: 0, 4: 0 }, voters: 0, recent: undefined };
+        const { container, getByText } = render( <PollCard state={ state( { multiple: true, maxPicks: 2, ...four } ) } member={ { votes: [] } } now={ clock } onVote={ onVote } /> );
+        expect( text( container, '.wplus-poll__meta' ) ).toBe( 'Public pollChoose up to 2 options' );
+
+        fireEvent.click( options( container )[ 0 ] );
+        fireEvent.click( options( container )[ 2 ] );
+        expect( options( container ).map( ( o ) => o.getAttribute( 'aria-disabled' ) ) ).toEqual( [ null, 'true', null, 'true' ] );
+        fireEvent.click( options( container )[ 3 ] );
+        expect( options( container ).map( ( o ) => o.getAttribute( 'aria-checked' ) ) ).toEqual( [ 'true', 'false', 'true', 'false' ] );
+
+        // One off, another on.
+        fireEvent.click( options( container )[ 0 ] );
+        fireEvent.click( options( container )[ 3 ] );
+        expect( options( container ).map( ( o ) => o.getAttribute( 'aria-checked' ) ) ).toEqual( [ 'false', 'false', 'true', 'true' ] );
+        fireEvent.click( getByText( 'Vote' ) );
+        expect( onVote ).toHaveBeenCalledWith( [ 3, 4 ] );
+    } );
+
     it( 'lets the user take a vote back, and never on a quiz', () => {
         const onRetract = vi.fn();
         const { getByText, queryByText, rerender } = render( <PollCard state={ state() } member={ { votes: [ 1 ] } } now={ clock } onRetract={ onRetract } /> );
@@ -393,6 +413,68 @@ describe( 'PollCard', () => {
         expect( queryByText( 'Add an option' ) ).toBeNull();
         rerender( <PollCard state={ state( { addOptions: true, closed: true, closedAt: NOW - 1 } ) } member={ { votes: [] } } now={ clock } onAddOption={ vi.fn() } /> );
         expect( queryByText( 'Add an option' ) ).toBeNull();
+    } );
+
+    describe( 'a poll of many options', () => {
+        const thirty = ( over: Partial<PollState> = {} ) => {
+            const ids = Array.from( { length: 30 }, ( _, i ) => i + 1 );
+            return state( {
+                options: ids.map( ( id ) => ( { id, text: 'Entrant ' + id } ) ),
+                counts: Object.fromEntries( ids.map( ( id ) => [ id, 0 ] ) ), voters: 0, recent: undefined, anonymous: true,
+                ...over,
+            } );
+        };
+        const shown = ( c: HTMLElement ) => options( c ).map( ( o ) => o.querySelector( '.wplus-poll__text' )!.textContent );
+
+        it( 'folds to its first options, and Show all opens the rest in place, Show fewer folds them again', () => {
+            const { container, getByText } = render( <PollCard state={ thirty() } member={ { votes: [] } } now={ clock } onVote={ vi.fn() } /> );
+            expect( shown( container ) ).toEqual( [ 1, 2, 3, 4, 5, 6, 7, 8 ].map( ( n ) => 'Entrant ' + n ) );
+            expect( container.querySelector( '.wplus-poll__gap' ) ).toBeNull();
+            const fold = getByText( 'Show all 30 options' );
+            expect( fold.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+
+            fireEvent.click( fold );
+            expect( options( container ).length ).toBe( 30 );
+            expect( getByText( 'Show fewer' ).getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+
+            fireEvent.click( getByText( 'Show fewer' ) );
+            expect( options( container ).length ).toBe( 8 );
+        } );
+
+        it( 'keeps the user’s picks and ticks from further down in sight, after a gap', () => {
+            const { container } = render( <PollCard state={ thirty( { multiple: true } ) } member={ { votes: [ 25 ] } } now={ clock } onVote={ vi.fn() } /> );
+            expect( shown( container ).slice( 8 ) ).toEqual( [ 'Entrant 25' ] );
+            expect( container.querySelector( '.wplus-poll__gap' )?.nextElementSibling?.textContent ).toContain( 'Entrant 25' );
+
+            fireEvent.click( container.querySelector( '.wplus-poll__fold' )! );
+            fireEvent.click( options( container )[ 19 ] );
+            fireEvent.click( container.querySelector( '.wplus-poll__fold' )! );
+            expect( shown( container ).slice( 8 ) ).toEqual( [ 'Entrant 20', 'Entrant 25' ] );
+        } );
+
+        it( 'keeps an ended poll’s leader in sight', () => {
+            const { container } = render( <PollCard state={ thirty( { closed: true, closedAt: NOW - 1, counts: { ...thirty().counts, 17: 3, 2: 1 }, voters: 4 } ) } member={ { votes: [] } } now={ clock } /> );
+            expect( shown( container ).slice( 8 ) ).toEqual( [ 'Entrant 17' ] );
+            expect( options( container )[ 8 ].getAttribute( 'data-leading' ) ).toBe( '1' );
+        } );
+
+        it( 'never folds ten options or fewer', () => {
+            const ten = Array.from( { length: 10 }, ( _, i ) => ( { id: i + 1, text: 'Place ' + ( i + 1 ) } ) );
+            const { container } = render( <PollCard state={ state( { options: ten, counts: {}, voters: 0, recent: undefined } ) } member={ { votes: [] } } now={ clock } onVote={ vi.fn() } /> );
+            expect( options( container ).length ).toBe( 10 );
+            expect( container.querySelector( '.wplus-poll__fold' ) ).toBeNull();
+        } );
+
+        it( 'opens whole once the user adds an option, so they see it at the end', async () => {
+            const onAddOption = vi.fn();
+            const { container, getByText } = render( <PollCard state={ thirty( { addOptions: true } ) } member={ { votes: [] } } now={ clock } onVote={ vi.fn() } onAddOption={ onAddOption } /> );
+            fireEvent.click( getByText( 'Add an option' ) );
+            fireEvent.change( container.querySelector( '.wplus-poll__add-input' )!, { target: { value: 'Entrant 31' } } );
+            await act( async () => { fireEvent.keyDown( container.querySelector( '.wplus-poll__add-input' )!, { key: 'Enter' } ); } );
+            expect( onAddOption ).toHaveBeenCalledWith( 'Entrant 31' );
+            expect( options( container ).length ).toBe( 30 );
+            expect( getByText( 'Show fewer' ) ).toBeTruthy();
+        } );
     } );
 
     it( 'names who added an option', () => {

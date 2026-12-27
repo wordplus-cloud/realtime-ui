@@ -1,38 +1,11 @@
-/**
- * A product's namespace on the shared connection (version 2 of the connection):
- * what `attach` hands a product, wherever the connection is, in this page or
- * in the connector's SharedWorker. It is socket-like, so a product written
- * for a socket.io socket takes one with few changes: `on`, `once`, `off`,
- * `onAny`, `emit` with or without a reply, `timeout( ms )`, `emitWithAck`,
- * `connected`, `active`, `connect()` and `close()`, and the events `connect`,
- * `disconnect` and `connect_error`.
- *
- * Its events are the current socket's only. A move opens the namespace on
- * the target node first, and what that socket hears before the switch goes to
- * the product's `ready` alone (`PendingSocket`).
- *
- * A channel is bound to what carries it (a `Link`) once the page's connector
- * runs, which can be a moment after the attach (registry.ts): what it sends
- * meanwhile waits, as a socket.io socket buffers what it sends before it
- * connects.
- *
- * The `Sink` methods are how a connector talks to a channel. A connector may
- * be a newer copy than the channel's (the newest copy on the page runs it),
- * so they are a contract: they are never renamed, and a newer connector
- * checks for any method it adds.
- */
-/** The spec of a product's attach. */
 export function specOf(options) {
     return {
         namespace: options.namespace, auth: options.auth, rides: !!options.rides, ready: !!options.ready,
         ...(typeof options.share === 'string' && options.share ? { share: options.share } : {}),
     };
 }
-/** The events a channel fires itself. */
 const RESERVED = new Set(['connect', 'disconnect', 'connect_error']);
-/** The error a reply with a timeout gets when the time is up, as socket.io's. */
 export const timedOut = () => new Error('operation has timed out');
-/** A list of listeners, each kept once or for good. */
 export class Listeners {
     constructor() {
         this.byEvent = new Map();
@@ -63,7 +36,6 @@ export class Listeners {
     offAny(fn) {
         this.any = fn ? this.any.filter((f) => f !== fn) : [];
     }
-    /** `any` listeners hear the server's events, not the reserved ones, as socket.io's `onAny`. */
     fire(event, args, any = true) {
         if (any)
             for (const fn of [...this.any])
@@ -81,7 +53,6 @@ export class Listeners {
         return this.byEvent.get(event)?.length ?? 0;
     }
 }
-/** A reply's callback with the time it waits, `fn( err, ...reply )`, fired once whichever comes first. */
 export function timedReply(fn, ms) {
     let done = false;
     const timer = setTimeout(() => {
@@ -108,15 +79,13 @@ export class Channel {
     constructor(options) {
         this.options = options;
         this.connected = false;
-        /** False once the handshake was refused or the channel was closed: it then tries no more until `connect()`. */
         this.active = true;
         this.listeners = new Listeners();
         this.link = null;
-        /** What the product sent before the channel was bound, sent once it is. */
         this.queue = [];
         this.closed = false;
-        /** What its link sends when it leaves a shared socket (farewell). */
         this.parting = null;
+        this.mark = null;
     }
     get namespace() {
         return this.options.namespace;
@@ -124,7 +93,6 @@ export class Channel {
     get id() {
         return this.link?.id;
     }
-    /** Whether the channel was closed by the product. */
     get isClosed() {
         return this.closed;
     }
@@ -155,7 +123,6 @@ export class Channel {
     listenerCount(event) {
         return this.listeners.count(event);
     }
-    /** As a socket's: a function last is the reply's callback. */
     emit(event, ...args) {
         const fn = typeof args[args.length - 1] === 'function' ? args.pop() : undefined;
         this.send(event, args, fn);
@@ -164,10 +131,6 @@ export class Channel {
     emitWithAck(event, ...args) {
         return new Promise((resolve) => this.send(event, args, (first) => resolve(first)));
     }
-    /**
-     * A reply that waits `ms` at most, as a socket's `timeout()`: its callback
-     * gets an error first, the timeout's or null.
-     */
     timeout(ms) {
         return {
             emit: (event, ...args) => {
@@ -181,7 +144,6 @@ export class Channel {
             }),
         };
     }
-    /** Again after a refusal, with the handshake as it is now. */
     connect() {
         if (this.closed)
             return this;
@@ -190,23 +152,22 @@ export class Channel {
             this.link.connect();
         return this;
     }
-    /** The handshake changed: the next connects take it. */
     update() {
         this.link?.update();
         return this;
     }
-    /**
-     * On a shared socket (`share`), what this channel sends on it when it leaves while others stay: closed, its
-     * page hidden, or its tab gone, which the worker finds out by itself. The product's way of leaving what it
-     * joined on the socket, as Easy Stream's `unwatch` of its stream. Called again it replaces it; with no event
-     * it is cleared.
-     */
     farewell(event, ...args) {
         this.parting = event ? { event, args } : null;
         this.link?.farewell?.(event ?? null, args);
         return this;
     }
-    /** Leaves the connection. The last namespace to leave closes it. */
+    activity(mark) {
+        if (this.closed)
+            return this;
+        this.mark = mark;
+        this.link?.activity?.(mark);
+        return this;
+    }
     close() {
         if (this.closed)
             return this;
@@ -223,7 +184,6 @@ export class Channel {
     disconnect() {
         return this.close();
     }
-    /** Bound to what carries it, by the page's connector. */
     bind(link) {
         if (this.closed) {
             link.close();
@@ -236,6 +196,8 @@ export class Channel {
             send(link);
         if (this.parting)
             link.farewell?.(this.parting.event, this.parting.args);
+        if (this.mark)
+            link.activity?.(this.mark);
     }
     send(event, args, reply) {
         if (this.closed)
@@ -247,7 +209,6 @@ export class Channel {
         else
             this.queue.push((link) => link.emit(event, args, reply));
     }
-    // The Sink: what the connector tells the channel.
     deliver(event, args) {
         if (this.closed)
             return;

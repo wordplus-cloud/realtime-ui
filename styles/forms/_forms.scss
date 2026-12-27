@@ -1,0 +1,538 @@
+// The forms of the builder (src/components/forms/): the fields the chat's do not draw (a dropdown, many of with its
+// search, a name of two boxes, an address, stars, a scale), the headings, words and lines between them, the steps, the
+// summary of errors, and the form itself, its cells laid out by its own width.
+//
+// It carries the chat's fields (chat/_fields.scss) with it, so a page needs this stylesheet alone, and reads the same
+// custom properties (--wplus-form-field-ink, -muted, -line, -fill, -soft, -accent, -on-accent, -bad), each falling back
+// to the kit's tokens, which follow the light and dark schemes. One of its own: --wplus-form-field-star, the filled
+// stars (amber by default, 3.2 to 1 on white, as a mark that is no text needs 3 to 1). A host that sets every colour
+// itself in a shadow root takes forms/forms-hosted, as chat/fields-hosted.
+//
+// Half and third widths become full under 600 pixels of the form itself (a container query), wherever it is placed: a
+// page, a column, the chat's panel.
+
+@import "../chat/fields";
+
+// ─── The form and its cells ────────────────────────────────────────────
+
+.wplus-form {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    color: form-field(ink, text-primary);
+}
+
+.wplus-form__grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 16px 14px;
+}
+
+.wplus-form__cell {
+    grid-column: span 6;
+    min-width: 0;
+
+    &.is-half {
+        grid-column: span 3;
+    }
+
+    &.is-third {
+        grid-column: span 2;
+    }
+}
+
+@container (max-width: 599px) {
+    .wplus-form__cell.is-half,
+    .wplus-form__cell.is-third {
+        grid-column: span 6;
+    }
+
+    .wplus-form-field__row {
+        flex-direction: column;
+    }
+
+    .wplus-form-field__scale {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+// ─── Send, Next and Back ───────────────────────────────────────────────
+
+.wplus-form__send {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.wplus-form__button {
+    &#{$form-field-armor} {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        margin: 0;
+        padding: 0 22px;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        color: form-field(on-accent, text-on-accent);
+        background: form-field(accent, accent);
+        border: 1px solid transparent;
+        border-radius: var(--wplus-form-field-radius, 10px);
+        cursor: pointer;
+    }
+
+    &.is-second#{$form-field-armor} {
+        color: form-field(ink, text-primary);
+        background: form-field(fill, surface);
+        border-color: form-field(line, border-strong);
+    }
+
+    &:focus-visible#{$form-field-armor} {
+        outline: 2px solid form-field(accent, accent);
+        outline-offset: 2px;
+    }
+
+    &[disabled]#{$form-field-armor} {
+        opacity: 0.6;
+        cursor: progress;
+    }
+}
+
+.wplus-form__note {
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+}
+
+.wplus-form__done {
+    padding: 22px;
+    font-size: 15px;
+    line-height: 1.5;
+    background: form-field(soft, border-subtle);
+    border-radius: var(--wplus-form-field-radius, 10px);
+}
+
+// ─── Steps ─────────────────────────────────────────────────────────────
+
+.wplus-form-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.wplus-form-steps__bars {
+    display: flex;
+    gap: 6px;
+
+    i {
+        flex: 1;
+        height: 5px;
+        border-radius: 3px;
+        background: form-field(line, border-strong);
+    }
+
+    i.is-done,
+    i.is-on {
+        background: form-field(accent, accent);
+    }
+}
+
+// A bar in place of a bar each (steps.progress bar): one track, filled to the page shown.
+.wplus-form-steps.is-bar .wplus-form-steps__bars,
+.wplus-form--bar .wplus-form-steps__bars {
+    gap: 0;
+    overflow: hidden;
+    border-radius: 3px;
+    background: form-field(line, border-strong);
+
+    i {
+        border-radius: 0;
+        background: transparent;
+    }
+
+    i.is-done,
+    i.is-on {
+        background: form-field(accent, accent);
+    }
+}
+
+// No steps (steps.progress none), no name of the next page (steps.names off), no Back (steps.back off): as the form's
+// classes say, so a page whose script draws the steps and Back itself shows them as the builder set them.
+.wplus-form--no-steps .wplus-form-steps,
+.wplus-form--no-names .wplus-form-steps__next,
+.wplus-form--no-back .wplus-form__button.is-second {
+    display: none !important;
+}
+
+.wplus-form-steps__words {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+
+    b {
+        font-weight: 600;
+        color: form-field(ink, text-primary);
+    }
+}
+
+// ─── The summary of errors ─────────────────────────────────────────────
+
+.wplus-form-errors {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    font-size: 14px;
+    border: 1px solid form-field(bad, danger);
+    border-inline-start-width: 4px;
+    border-radius: var(--wplus-form-field-radius, 10px);
+
+    &:focus-visible {
+        outline: 2px solid form-field(bad, danger);
+        outline-offset: 2px;
+    }
+}
+
+.wplus-form-errors__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    a {
+        color: form-field(bad, danger);
+        text-decoration: underline;
+    }
+}
+
+// ─── Headings, words and lines ─────────────────────────────────────────
+
+.wplus-form-heading {
+    &#{$form-field-armor} {
+        margin: 8px 0 0;
+        padding: 0;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: inherit;
+    }
+}
+
+.wplus-form-text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: form-field(muted, text-tertiary);
+
+    p {
+        margin: 0 0 8px;
+    }
+
+    p:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.wplus-form-divider {
+    &#{$form-field-armor} {
+        width: 100%;
+        height: 0;
+        margin: 4px 0;
+        border: 0;
+        border-top: 1px solid form-field(line, border-strong);
+    }
+}
+
+// ─── A dropdown and many of ────────────────────────────────────────────
+
+.wplus-form-field__select {
+    &#{$form-field-armor} {
+        padding-inline-end: 36px;
+        background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+        background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%;
+        background-size: 5px 5px, 5px 5px;
+        background-repeat: no-repeat;
+    }
+}
+
+[dir="rtl"] .wplus-form-field__select#{$form-field-armor} {
+    background-position: 15px 50%, 20px 50%;
+}
+
+.wplus-form-field__many {
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.wplus-form-field__none,
+.wplus-form-field__count {
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+}
+
+// ─── A name of two boxes and an address ────────────────────────────────
+
+.wplus-form-field__row {
+    display: flex;
+    gap: 12px;
+}
+
+.wplus-form-field__sub {
+    &#{$form-field-armor} {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        font-weight: 400;
+    }
+
+    .wplus-form-field__row[data-parts="3"] > &[data-part="city"]#{$form-field-armor} {
+        flex: 2;
+    }
+}
+
+.wplus-form-field__sub-label {
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+}
+
+// ─── Stars ─────────────────────────────────────────────────────────────
+
+.wplus-form-field__stars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.wplus-form-field__star {
+    &#{$form-field-armor} {
+        position: relative;
+        display: inline-flex;
+        margin: 0;
+        padding: 4px;
+        cursor: pointer;
+        border-radius: 6px;
+    }
+
+    svg {
+        display: block;
+        fill: transparent;
+        stroke: form-field(muted, text-tertiary);
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+    }
+
+    &.is-on svg {
+        fill: var(--wplus-form-field-star, #d97706);
+        stroke: var(--wplus-form-field-star, #d97706);
+    }
+
+    &:has(.wplus-form-field__input:focus-visible) {
+        outline: 2px solid form-field(accent, accent);
+        outline-offset: 1px;
+    }
+}
+
+.is-invalid .wplus-form-field__star svg {
+    stroke: form-field(bad, danger);
+}
+
+// ─── A scale ───────────────────────────────────────────────────────────
+
+.wplus-form-field__scale {
+    display: grid;
+    grid-template-columns: repeat(var(--wplus-form-scale-count, 11), minmax(0, 1fr));
+    gap: 4px;
+}
+
+.wplus-form-field__step {
+    &#{$form-field-armor} {
+        position: relative;
+        display: flex;
+        margin: 0;
+        cursor: pointer;
+    }
+}
+
+.wplus-form-field__step-text {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    font-size: 14px;
+    font-weight: 500;
+    background: form-field(fill, surface);
+    border: 1px solid form-field(line, border-strong);
+    border-radius: 8px;
+
+    .wplus-form-field__input:checked + & {
+        color: form-field(on-accent, text-on-accent);
+        background: form-field(accent, accent);
+        border-color: transparent;
+    }
+
+    .wplus-form-field__input:focus-visible + & {
+        outline: 2px solid form-field(accent, accent);
+        outline-offset: 2px;
+    }
+
+    .is-invalid & {
+        border-color: form-field(bad, danger);
+    }
+}
+
+.wplus-form-field__ends {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    color: form-field(muted, text-tertiary);
+}
+
+// ─── Other, with a line to type ────────────────────────────────────────
+
+// The line under the answers shows while Other is picked, by the stylesheet alone, so a page with no script shows it.
+.wplus-form-field__other {
+    &#{$form-field-armor} {
+        display: none;
+    }
+
+    .wplus-form-field:has(.wplus-form-field__input[value="__other"]:checked) > &#{$form-field-armor},
+    .wplus-form-field:has(option[value="__other"]:checked) > &#{$form-field-armor} {
+        display: block;
+    }
+}
+
+// ─── Labels inside the line, moving up (look.labels inside) ────────────
+
+// The label sits in the line, as its placeholder would, and moves up small once the line has the focus or holds words.
+// The lines alone (a name of one box, one of shown as a dropdown, an owner's line as an order or a product): a choice,
+// a name of two boxes and an address, each a fieldset, keep their labels over them.
+.wplus-form--inside .wplus-form-field:is([data-kind="text"], [data-kind="email"], [data-kind="phone"], [data-kind="website"], [data-kind="number"], [data-kind="paragraph"], [data-kind="date"], [data-kind="time"], [data-kind="dropdown"], [data-kind="country"], [data-kind="order"], [data-kind="product"], div[data-kind="name"], div[data-kind="one"]) {
+    position: relative;
+
+    > .wplus-form-field__label#{$form-field-armor} {
+        position: absolute;
+        inset-inline-start: 15px;
+        top: 16px;
+        max-width: calc(100% - 30px);
+        overflow: hidden;
+        font-size: var(--wplus-form-field-size, 15px);
+        font-weight: 400;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: form-field(muted, text-tertiary);
+        pointer-events: none;
+        transition: top 0.15s ease, font-size 0.15s ease;
+    }
+
+    > .wplus-form-field__control:not(.wplus-form-field__other)#{$form-field-armor} {
+        height: calc(var(--wplus-form-field-height, 46px) + 8px);
+        padding-top: 20px;
+    }
+
+    > .wplus-form-field__area#{$form-field-armor} {
+        height: 118px;
+        padding-top: 26px;
+    }
+
+    > .wplus-form-field__control::placeholder {
+        color: transparent;
+    }
+
+    // Raised: the line has the focus or words, or it always shows something of its own (a day, a time, a list).
+    &:focus-within > .wplus-form-field__label#{$form-field-armor},
+    &:has(> .wplus-form-field__control:not(:placeholder-shown)) > .wplus-form-field__label#{$form-field-armor},
+    &:is([data-kind="date"], [data-kind="time"], [data-kind="dropdown"], [data-kind="country"], div[data-kind="one"]) > .wplus-form-field__label#{$form-field-armor} {
+        top: 7px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    &:focus-within > .wplus-form-field__control::placeholder {
+        color: form-field(muted, text-tertiary);
+    }
+
+    &:focus-within > .wplus-form-field__label#{$form-field-armor} {
+        color: form-field(accent, accent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wplus-form--inside .wplus-form-field__label {
+        transition: none !important;
+    }
+}
+
+// ─── The builder's canvas ──────────────────────────────────────────────
+
+.wplus-form--builder {
+    gap: 24px;
+}
+
+.wplus-form__page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.wplus-form__cell.is-built {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.wplus-form__pick {
+    padding: 8px;
+    margin: -8px;
+    border: 1px dashed transparent;
+    border-radius: 12px;
+    cursor: pointer;
+
+    &:hover {
+        border-color: form-field(line, border-strong);
+    }
+
+    &:focus-visible {
+        outline: 2px solid form-field(accent, accent);
+        outline-offset: 2px;
+    }
+
+    .is-selected > & {
+        border-style: solid;
+        border-color: form-field(accent, accent);
+        box-shadow: 0 0 0 1px form-field(accent, accent);
+    }
+}
+
+.wplus-form__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.wplus-form__page-name {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: form-field(muted, text-tertiary);
+}
+
+.wplus-form__hidden {
+    display: block;
+    font-size: 13px;
+    font-style: italic;
+    color: form-field(muted, text-tertiary);
+}

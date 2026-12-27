@@ -2,7 +2,7 @@
 // client's track processors (`init`, `restart`, `destroy`): the room swaps it onto the camera's sender, keeps it through
 // a device the camera restarts on, and the call's own code hands it to a direct call. A raw track works the same way.
 //
-// Frames come from a video element of its own playing the camera, on a worker's beat (ticker.ts), so a tab in the
+// Frames come from a video element of its own playing the camera, on a worker's beat (inc/ticker.ts), so a tab in the
 // background keeps sending. Every frame the person is found again (segmenter.ts) and drawn over the room in the same
 // WebGL2 context (gpu.ts), with no read back to the page: the edge never lags the person, as it did when a mask came
 // some 11 times a second, read on the CPU, one frame late. The output is a canvas's capture, which stays the same track
@@ -10,7 +10,7 @@
 import { Gpu, type Target } from "./gpu.ts";
 import { SLOW_EVENT, Slowness, forgetOldRule } from "./quality.ts";
 import { EffectsUnavailable, MODEL, Segmenter, type Mask } from "./segmenter.ts";
-import { tick, type Ticker } from "./ticker.ts";
+import { tick, type Ticker } from "../inc/ticker.ts";
 
 export { EffectsUnavailable };
 

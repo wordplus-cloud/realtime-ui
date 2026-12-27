@@ -3,12 +3,16 @@ import {__, _n, _nx, _x, sprintf} from "./i18n.ts";
 import {CHAT_MAX, type Banned, type ChatMessage, type Person} from "@wordplus/realtime-client/streams";
 import {useClient, useStream} from "./context.tsx";
 import {useConfirm} from "./dialog.tsx";
-import {Icon} from "./icons.tsx";
+import {Icon, type IconName} from "./icons.tsx";
 import {MenuButton, MenuChoice, MenuHeading, MenuItem} from "./menu.tsx";
 import {pageUrl, usePlayer, useNow} from "./player.tsx";
-import {sharedEmoji, sharedPickers, type SharedEmoji, type SharedPickers} from "./shared.ts";
+import {sharedEmoji, sharedPickers, type SharedEmoji, type SharedPickers} from "../../inc/shared-page.ts";
 import {EmojiField, type EmojiFieldHandle} from "./emoji-field.tsx";
 import {clock, pageLocale} from "./format.ts";
+
+// A touch screen first, a phone's or a tablet's, whose keyboard has emoji of its own: the media query, not the browser's
+// name, which would bring a table of them into the streams' script (10 KB).
+const touchFirst = () : boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia( '(hover: none) and (pointer: coarse)' ).matches;
 
 // The chat beside the stream: messages with who sent them and when, links that open safely, the ones
 // that mention you standing out; "New messages" when scrolled up; emoji, the length left near the
@@ -242,9 +246,19 @@ function ModerateItems( props : {
     );
 }
 
+// Someone anonymous in the list, as the host reads them: a guest of the site's chat by their name, with a word saying
+// what they are, and a visitor nobody knows as "Visitor" with the end of their identity, which tells two apart and
+// stays theirs while they watch.
+function visitorName( person : Person ) : string {
+    return sprintf( _x( 'Visitor %s', 'someone watching nobody knows, then a short code telling them apart', 'wordplus-live-stream' ), person.identity.slice( -4 ).toUpperCase() );
+}
+
 // Who is here: the signed-in people watching or on the stream, with their names and avatars, and how many visitors
 // besides; for a moderator, a menu on each, and the banned, each with a way back. Asked for again while it shows.
-function People(){
+// A moderator asks for everyone: from a cloud that keeps them, the chat's guests and the visitors are listed after the
+// signed-in, one by one, and only those past the cloud's list are counted. A cloud before them answers as before.
+// `empty`: what shows while nobody is listed or counted (the studio's Viewers tab); nothing without it.
+export function People( props : { empty? : ReactNode } = {} ){
     const client = useClient();
     const { you } = useStream();
     const confirm = useConfirm();
@@ -255,7 +269,7 @@ function People(){
     const [ failed, setFailed ] = useState( false );
 
     const load = useCallback( async () => {
-        const [ here, bans ] = await Promise.all( [ client.people(), mod ? client.bans() : Promise.resolve( null ) ] );
+        const [ here, bans ] = await Promise.all( [ client.people( { everyone: mod } ), mod ? client.bans() : Promise.resolve( null ) ] );
         if( here.ok ){
             setPeople( here.people ?? [] );
             setWatching( here.watching ?? 0 );
@@ -272,8 +286,11 @@ function People(){
         return () => clearInterval( every );
     }, [ load ] );
 
-    const signedIn = ( people ?? [] ).filter( ( p ) => p.role === 'viewer' ).length;
-    const visitors = Math.max( 0, watching - signedIn );
+    // Those watching the list leaves out: every visitor from a cloud that lists only the signed-in, and from one that lists
+    // everyone, those past its list's length.
+    const listed = ( people ?? [] ).filter( ( p ) => p.role === 'viewer' ).length;
+    const rest = Math.max( 0, watching - listed );
+    const everyone = ( people ?? [] ).some( ( p ) => p.kind !== undefined );
 
     return (
         <div className="wplus-live-stream-people">
@@ -282,30 +299,41 @@ function People(){
                 <p className="wplus-live-stream-chat__note">{ failed ? __( 'Who is here cannot be shown right now', 'wordplus-live-stream' ) : __( 'Loading…', 'wordplus-live-stream' ) }</p>
             ) : (
                 <ul className="wplus-live-stream-people__list" aria-label={ __( 'Who is here', 'wordplus-live-stream' ) }>
-                    { people.map( ( person ) => (
-                        <li key={ person.identity } className="wplus-live-stream-person">
-                            <Avatar who={ { id: person.identity, name: person.name, avatar: person.avatar } } />
-                            <span className="wplus-live-stream-person__name">{ person.name }</span>
-                            <RoleBadge role={ person.role } />
-                            { person.timeoutUntil ? <span className="wplus-live-stream-person__muted" data-wplus-live-stream-tip={ __( 'Muted in the chat', 'wordplus-live-stream' ) }><Icon name="clock" /></span> : null }
-                            { mod && person.identity !== you?.identity && person.role !== 'host' && (
-                                <MenuButton icon="more" label={ sprintf( _x( 'Moderate %s', 'a name in chat', 'wordplus-live-stream' ), person.name ) } className="wplus-live-stream-person__actions" placement="down" align="end">
-                                    { ( close ) => (
-                                        <ModerateItems who={ { id: person.identity, name: person.name, avatar: person.avatar } } mutedUntil={ person.timeoutUntil ?? null } close={ close } confirm={ confirm } done={ () => void load() } />
-                                    ) }
-                                </MenuButton>
-                            ) }
-                        </li>
-                    ) ) }
+                    { people.map( ( person ) => {
+                        const name = person.kind === 'visitor' ? visitorName( person ) : person.name;
+                        return (
+                            <li key={ person.identity } className={ 'wplus-live-stream-person' + ( person.kind && person.kind !== 'member' ? ' wplus-live-stream-person--' + person.kind.replace( '_', '-' ) : '' ) }>
+                                <Avatar who={ { id: person.identity, name: person.kind === 'visitor' ? '' : name, avatar: person.avatar } } />
+                                <span className="wplus-live-stream-person__name">{ name }</span>
+                                <RoleBadge role={ person.role } />
+                                { person.kind === 'chat_guest' && (
+                                    <span className="wplus-live-stream-person__kind">{ _x( 'Chat guest', 'someone watching who is not a member of the site but gave its chat a name', 'wordplus-live-stream' ) }</span>
+                                ) }
+                                { person.timeoutUntil ? <span className="wplus-live-stream-person__muted" data-wplus-live-stream-tip={ __( 'Muted in the chat', 'wordplus-live-stream' ) }><Icon name="clock" /></span> : null }
+                                { /* Moderated by their account: someone anonymous is someone new at their next visit, so a ban or a
+                                     timeout would not hold. */ }
+                                { mod && person.identity.startsWith( 'u:' ) && person.identity !== you?.identity && person.role !== 'host' && (
+                                    <MenuButton icon="more" label={ sprintf( _x( 'Moderate %s', 'a name in chat', 'wordplus-live-stream' ), person.name ) } className="wplus-live-stream-person__actions" placement="down" align="end">
+                                        { ( close ) => (
+                                            <ModerateItems who={ { id: person.identity, name: person.name, avatar: person.avatar } } mutedUntil={ person.timeoutUntil ?? null } close={ close } confirm={ confirm } done={ () => void load() } />
+                                        ) }
+                                    </MenuButton>
+                                ) }
+                            </li>
+                        );
+                    } ) }
                 </ul>
             ) }
-            { people !== null && visitors > 0 && (
+            { people !== null && rest > 0 && (
                 <p className="wplus-live-stream-people__more">
-                    { people.length > 0
-                        ? sprintf( _n( 'and %d visitor', 'and %d visitors', visitors, 'wordplus-live-stream' ), visitors )
-                        : sprintf( _n( '%d visitor', '%d visitors', visitors, 'wordplus-live-stream' ), visitors ) }
+                    { everyone
+                        ? sprintf( _n( 'and %d more', 'and %d more', rest, 'wordplus-live-stream' ), rest )
+                        : people.length > 0
+                            ? sprintf( _n( 'and %d visitor', 'and %d visitors', rest, 'wordplus-live-stream' ), rest )
+                            : sprintf( _n( '%d visitor', '%d visitors', rest, 'wordplus-live-stream' ), rest ) }
                 </p>
             ) }
+            { people !== null && people.every( ( p ) => p.identity === you?.identity ) && rest === 0 && props.empty }
             { mod && banned.length > 0 && (
                 <>
                     <h4 className="wplus-live-stream-people__heading">{ __( 'Banned', 'wordplus-live-stream' ) }</h4>
@@ -350,18 +378,23 @@ function sendError( code : string ) : string {
 
 // The emoji: the picker every WordPlus plugin on the page shares, with search, the ones used lately and skin
 // tones; or a few of the most used, where the page has no such picker or it can't load.
-function EmojiPicker( props : { onPick : ( emoji : string ) => void } ){
+// `label` and `icon` name the button where it isn't the chat's (a viewer's other reactions, Appearance.anyEmoji).
+export function EmojiPicker( props : { onPick : ( emoji : string ) => void, label? : string, icon? : IconName, className? : string } ){
     const [ failed, setFailed ] = useState( false );
     const pickers = failed ? null : sharedPickers();
 
     return pickers
-        ? <SharedEmojiPicker pickers={ pickers } onPick={ props.onPick } onFail={ () => setFailed( true ) } />
-        : <OwnEmojiPicker onPick={ props.onPick } />;
+        ? <SharedEmojiPicker pickers={ pickers } onPick={ props.onPick } onFail={ () => setFailed( true ) } label={ props.label } icon={ props.icon } className={ props.className } />
+        : <OwnEmojiPicker onPick={ props.onPick } label={ props.label } icon={ props.icon } className={ props.className } />;
 }
 
-// Whether the chat is dark where the button is: the dark theme, or the visitor's system's with `auto`.
+// Whether it is dark where the button is: over the picture, the controls' (the bar's Reactions) and a chat laid over
+// it, which are dark whatever the theme, a light picker standing out on the picture in the full screen; elsewhere the
+// dark theme, or the visitor's system's with `auto`. A chat beside the picture keeps the theme's.
 function darkAt( el : HTMLElement ) : boolean {
     const theme = el.closest( '.wplus-live-stream-theme' );
+    if( el.closest( '.wplus-live-stream-stage' ) ) return true;
+    if( theme?.classList.contains( 'wplus-live-stream-theme--chat-on-picture' ) && el.closest( '.wplus-live-stream-app__side' ) ) return true;
     if( theme?.classList.contains( 'wplus-live-stream-theme--dark' ) ) return true;
     return Boolean( theme?.classList.contains( 'wplus-live-stream-theme--auto' ) && globalThis.matchMedia?.( '(prefers-color-scheme: dark)' ).matches );
 }
@@ -374,14 +407,17 @@ function accentAt( el : HTMLElement ) : string | null {
     return /^#[0-9a-f]{6}$/i.test( hex ) ? [ 1, 3, 5 ].map( ( i ) => parseInt( hex.slice( i, i + 2 ), 16 ) ).join( ', ' ) : null;
 }
 
-function SharedEmojiPicker( props : { pickers : SharedPickers, onPick : ( emoji : string ) => void, onFail : () => void } ){
-    const button = useRef<HTMLButtonElement>( null );
+// The SDK's picker, opened from `anchor` (or closed, where it is open), open for several emoji until a press elsewhere,
+// Escape or the component holding it goes. A component that outlives the button opening it holds it where that button
+// goes with the press that picks: a menu's, which a press on the picker (not the menu's) closes, and the picker with it
+// before the emoji was taken (stage.tsx, FullScreenReactions).
+export function useSharedPicker( pickers : SharedPickers | null, onPick : ( emoji : string ) => void, onFail : () => void ){
     const close = useRef<( () => void ) | null>( null );
     const mounted = useRef( true );
     const [ open, setOpen ] = useState( false );
     // The picker stays open for several emoji and keeps the function it opened with: the latest goes through here.
-    const pick = useRef( props.onPick );
-    pick.current = props.onPick;
+    const pick = useRef( onPick );
+    pick.current = onPick;
 
     useEffect( () => {
         mounted.current = true;
@@ -391,17 +427,16 @@ function SharedEmojiPicker( props : { pickers : SharedPickers, onPick : ( emoji 
         };
     }, [] );
 
-    const toggle = () => {
+    const toggle = ( anchor : HTMLElement | null | undefined ) => {
         if( close.current ){
             close.current();
             return;
         }
-        const anchor = button.current;
-        if( open || ! anchor ) return;
+        if( open || ! anchor || ! pickers ) return;
 
         setOpen( true );
         const accent = accentAt( anchor );
-        props.pickers.open( {
+        pickers.open( {
             anchor,
             emoji: true,
             gifs: false,
@@ -418,33 +453,39 @@ function SharedEmojiPicker( props : { pickers : SharedPickers, onPick : ( emoji 
         }, () => {
             if( ! mounted.current ) return;
             setOpen( false );
-            props.onFail();
+            onFail();
         } );
     };
 
-    const label = __( 'Emoji', 'wordplus-live-stream' );
+    return { open, toggle };
+}
+
+function SharedEmojiPicker( props : { pickers : SharedPickers, onPick : ( emoji : string ) => void, onFail : () => void, label? : string, icon? : IconName, className? : string } ){
+    const button = useRef<HTMLButtonElement>( null );
+    const { open, toggle } = useSharedPicker( props.pickers, props.onPick, props.onFail );
+    const label = props.label ?? __( 'Emoji', 'wordplus-live-stream' );
 
     return (
         <span className="wplus-live-stream-emoji">
             <button
                 ref={ button }
                 type="button"
-                className="wplus-live-stream-icon-button"
+                className={ props.className ?? 'wplus-live-stream-icon-button' }
                 aria-label={ label }
                 aria-haspopup="dialog"
                 aria-expanded={ open }
                 data-wplus-live-stream-tip={ open ? undefined : label }
-                onClick={ toggle }
+                onClick={ () => toggle( button.current ) }
             >
-                <Icon name="smile" />
+                <Icon name={ props.icon ?? 'smile' } />
             </button>
         </span>
     );
 }
 
-function OwnEmojiPicker( props : { onPick : ( emoji : string ) => void } ){
+function OwnEmojiPicker( props : { onPick : ( emoji : string ) => void, label? : string, icon? : IconName, className? : string } ){
     return (
-        <MenuButton icon="smile" label={ __( 'Emoji', 'wordplus-live-stream' ) } className="wplus-live-stream-emoji" placement="up" align="end">
+        <MenuButton icon={ props.icon ?? 'smile' } label={ props.label ?? __( 'Emoji', 'wordplus-live-stream' ) } className={ 'wplus-live-stream-emoji' + ( props.className ? ' ' + props.className : '' ) } placement="up" align="end">
             { ( close ) => (
                 <div className="wplus-live-stream-emoji__grid">
                     { EMOJI.map( ( e ) => (
@@ -495,7 +536,26 @@ function ChatSettings(){
 export function Chat( props : { loginUrl? : string, home? : boolean } ){
     const player = usePlayer();
 
-    return player.room ? <BetterMessagesRoom markup={ player.room } home={ props.home } /> : <LightChat loginUrl={ props.loginUrl } />;
+    if( player.room ) return <BetterMessagesRoom markup={ player.room } home={ props.home } />;
+
+    return player.roomLogin ? <RoomLogin loginUrl={ props.loginUrl } /> : <LightChat loginUrl={ props.loginUrl } />;
+}
+
+// In place of a Better Messages room that takes only members, for a visitor: the way to log in and back.
+function RoomLogin( props : { loginUrl? : string } ){
+    const player = usePlayer();
+    const loginUrl = backTo( props.loginUrl ?? player.loginUrl, pageUrl( player.url ) );
+
+    return (
+        <section className="wplus-live-stream-chat wplus-live-stream-chat--login" aria-label={ __( 'Chat', 'wordplus-live-stream' ) }>
+            <div className="wplus-live-stream-chat__login">
+                <span className="wplus-live-stream-chat__login-icon" aria-hidden="true"><Icon name="chat" /></span>
+                <p className="wplus-live-stream-chat__login-title">{ __( 'Join the chat', 'wordplus-live-stream' ) }</p>
+                <p className="wplus-live-stream-chat__login-text">{ __( 'Log in to chat with everyone watching.', 'wordplus-live-stream' ) }</p>
+                { loginUrl && <a className="wplus-live-stream-button wplus-live-stream-button--primary" href={ loginUrl }>{ __( 'Log in to chat', 'wordplus-live-stream' ) }</a> }
+            </div>
+        </section>
+    );
 }
 
 // Where a stream in parts keeps its Better Messages room on the page, for the player's full screen to take it in while
@@ -592,6 +652,7 @@ function LightChat( props : { loginUrl? : string } ){
     const [ unseen, setUnseen ] = useState( 0 );
     const list = useRef<HTMLOListElement>( null );
     const input = useRef<HTMLInputElement>( null );
+    const form = useRef<HTMLFormElement>( null );
     const pinned = useRef( true );
     // The last message read: at the bottom, everything was.
     const seen = useRef<string | null>( null );
@@ -600,6 +661,9 @@ function LightChat( props : { loginUrl? : string } ){
     const canModerate = Boolean( you?.mod );
     const ended = state.stream?.state === 'ended';
     const live = state.stream?.state === 'live';
+    // The emoji picker beside the field where the site offers it, but on a phone or a tablet, whose own keyboard has its
+    // emoji, as Better Messages has it, so people use their own keyboard's there; a settings page's preview of a phone too.
+    const picker = player.appearance.emoji !== false && ! player.phone && ! touchFirst();
     // The chat while the stream isn't live, as its rules say for this person: open, closed, or from a cloud before
     // the rule, open before the start and closed after the end. A moderator's is always open.
     const offline = you?.offline ?? null;
@@ -638,17 +702,33 @@ function LightChat( props : { loginUrl? : string } ){
         }
     }, [ state.chat ] );
 
+    // A list made shorter (a phone's keyboard up while typing, the window sized) keeps its newest message in sight while
+    // the reader was at the bottom.
+    useEffect( () => {
+        const el = list.current;
+        if( ! el || typeof ResizeObserver === 'undefined' ) return;
+        const observer = new ResizeObserver( () => { if( pinned.current ) el.scrollTop = el.scrollHeight; } );
+        observer.observe( el );
+        return () => observer.disconnect();
+    }, [ showPeople ] );
+
     useEffect( () => {
         if( ! error ) return;
         const timer = setTimeout( () => setError( '' ), 5000 );
         return () => clearTimeout( timer );
     }, [ error ] );
 
-    // Sends the field's text: from the form, or Enter in the field that draws emoji in the site's set.
+    // Sends the field's text: from the form, or Enter in the field that draws emoji in the site's set. On a phone the
+    // keyboard goes down with it, as a Better Messages room's does: up, it covers most of the picture, all but a strip
+    // of it on a phone held sideways. The press on Send keeps the focus until here (the button, below), so the tap sends.
     const send = async () => {
         const message = text.trim();
         if( ! message || waitMs > 0 ) return;
 
+        if( player.phone || touchFirst() ){
+            const typing = document.activeElement;
+            if( typing instanceof HTMLElement && form.current?.contains( typing ) ) typing.blur();
+        }
         const reply = await client.sendChat( message );
         if( reply.ok ){
             setText( '' );
@@ -793,8 +873,8 @@ function LightChat( props : { loginUrl? : string } ){
                     { sprintf( _x( 'A moderator timed you out. You can write again in %s', 'a time left, as 4:32', 'wordplus-live-stream' ), clock( state.timeoutUntil! - clockNow ) ) }
                 </p>
             ) : canWrite ? (
-                <form className="wplus-live-stream-chat__form" onSubmit={ submit }>
-                    <div className="wplus-live-stream-chat__field">
+                <form ref={ form } className="wplus-live-stream-chat__form" onSubmit={ submit }>
+                    <div className={ 'wplus-live-stream-chat__field' + ( picker ? '' : ' wplus-live-stream-chat__field--bare' ) }>
                         { emojiSet ? (
                             <EmojiField ref={ field } value={ text } onChange={ setText } onSubmit={ () => void send() } placeholder={ placeholder } maxLength={ CHAT_MAX } emoji={ emojiSet } />
                         ) : (
@@ -808,12 +888,17 @@ function LightChat( props : { loginUrl? : string } ){
                                 aria-label={ placeholder }
                             />
                         ) }
-                        { player.appearance.emoji !== false && <EmojiPicker onPick={ insert } /> }
+                        { picker && <EmojiPicker onPick={ insert } /> }
                     </div>
                     { left <= COUNT_FROM && <span className={ 'wplus-live-stream-chat__left' + ( left <= 10 ? ' wplus-live-stream-chat__left--low' : '' ) } aria-live="polite">{ left }</span> }
+                    { /* The press keeps the focus in the field until the message goes (send, above). Given to the button,
+                        the field let go, the chat laid out for the keyboard took its own height back at once (keyboard.ts)
+                        and Send went down the page under the finger before its click, which a message then took: a tap on
+                        Send on a phone sent nothing. */ }
                     <button
                         type="submit"
                         className="wplus-live-stream-button wplus-live-stream-button--primary wplus-live-stream-chat__send"
+                        onMouseDown={ ( e ) => e.preventDefault() }
                         disabled={ ! text.trim() || ! state.chatConnected || waitMs > 0 }
                         aria-label={ __( 'Send', 'wordplus-live-stream' ) }
                         data-wplus-live-stream-tip={ wait > 0 ? sprintf( _nx( 'You can send again in %d second', 'You can send again in %d seconds', wait, 'slow mode\'s wait', 'wordplus-live-stream' ), wait ) : __( 'Send', 'wordplus-live-stream' ) }

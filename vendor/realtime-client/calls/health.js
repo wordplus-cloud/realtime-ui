@@ -1,9 +1,5 @@
 const PRESSURE_RANK = { nominal: 0, fair: 1, serious: 2, critical: 3 };
-// A main-thread task this long or longer is a hang worth telling (the Long
-// Tasks API reports from 50 ms).
 export const HANG_MS = 200;
-// The PressureObserver's sample interval: it raises an event only when the
-// state changes.
 const PRESSURE_SAMPLE_MS = 2000;
 const fresh = (now = Date.now()) => ({ cpuMs: 0, pressureAt: now, hangs: 0, hangMs: 0, hiddenMs: 0, devices: 0 });
 export class CallHealthWatch {
@@ -11,15 +7,11 @@ export class CallHealthWatch {
         this.c = fresh();
         this.stops = [];
     }
-    // Starts counting: every listener and observer the browser has, none it
-    // hasn't.
     start() {
         if (this.stops.length)
             return;
         this.c = fresh();
         const g = globalThis;
-        // CPU pressure (Chrome and Edge 125 and later): the state the system
-        // is in, raised when it changes
         if (typeof g.PressureObserver === 'function') {
             try {
                 const observer = new g.PressureObserver((records) => {
@@ -30,11 +22,8 @@ export class CallHealthWatch {
                 this.stops.push(() => observer.disconnect());
             }
             catch (e) {
-                // not allowed here (a frame without the permission policy)
             }
         }
-        // the main thread busy at a stretch: the page itself hangs, its timers
-        // and the call's own handling of the network with it
         if (typeof g.PerformanceObserver === 'function' && g.PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
             try {
                 const observer = new g.PerformanceObserver((list) => {
@@ -49,7 +38,6 @@ export class CallHealthWatch {
                 this.stops.push(() => observer.disconnect());
             }
             catch (e) {
-                // no long tasks here
             }
         }
         if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -103,18 +91,12 @@ export class CallHealthWatch {
             this.c.hiddenAt = undefined;
         }
     }
-    // A main-thread task the Long Tasks API reported, for a test.
     hung(ms) {
         if (ms < HANG_MS)
             return;
         this.c.hangs++;
         this.c.hangMs = Math.max(this.c.hangMs, Math.round(ms));
     }
-    /**
-     * What happened since the last reading, and the counters started over.
-     * Only what there is to say, and the machine every time: the relay keeps
-     * a side's latest reading alone.
-     */
     reading(now = Date.now()) {
         this.accountPressure(now);
         const c = this.c;
@@ -136,9 +118,6 @@ export class CallHealthWatch {
             out.devices = c.devices;
         if (this.machineInfo)
             out.machine = this.machineInfo;
-        // what carries on (a pressure state, a hidden page) starts the next
-        // reading as it is now: the state it is in is the worst of the next
-        // until another comes
         this.c = {
             ...fresh(now),
             cpu: c.pressure,
@@ -147,8 +126,6 @@ export class CallHealthWatch {
         };
         return out;
     }
-    // The machine: its cores and memory as the browser rounds them, and its
-    // graphics adapter where WebGPU names it.
     async machine() {
         const nav = globalThis.navigator;
         if (!nav)
@@ -163,9 +140,6 @@ export class CallHealthWatch {
             out.gpu = gpu;
         return Object.keys(out).length ? out : undefined;
     }
-    // The graphics adapter's vendor and architecture (WebGPU's adapter info),
-    // once a page and at most 300 ms: a low-power adapter asked for, so a
-    // laptop's second GPU isn't woken for it.
     static gpuName(nav) {
         if (!CallHealthWatch.gpu) {
             const ask = async () => {

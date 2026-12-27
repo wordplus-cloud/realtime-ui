@@ -41,7 +41,7 @@ export type { CallControlProps } from "./components/calls/call-control.tsx";
 export { default as DeviceSwitch } from "./components/calls/device-switch.tsx";
 export { AddPersonButton, AddPersonPanel } from "./components/calls/add-person.tsx";
 export type { CallPerson } from "./components/calls/context.ts";
-export { moderates, useModerationActs } from "./components/calls/moderation.ts";
+export { moderates, offersHand, useModerationActs } from "./components/calls/moderation.ts";
 // A moderator's controls spelled out: Host Controls and a person's panel above the dock, the ⋯ on a tile that opens
 // it, and the locked microphone of someone a moderator muted, on their dock and their tile.
 export {
@@ -80,17 +80,53 @@ export {
 // Remove and Ban from Calls' length, where the call screen asks for it (the context's `banning`, an app's call).
 export { BanDialog } from "./components/calls/ban-dialog.tsx";
 export type { RecordingLayer } from "./components/calls/recording.tsx";
-export type { CallRecording, RecordingSummary } from "./components/calls/context.ts";
+export type { CallRecording, RecordingChoices, RecordingSummary } from "./components/calls/context.ts";
+// Emoji reactions (the context's `reactions`, the app's list and sending): Reactions on the dock and its row of emoji,
+// each rising over the stage with the sender's name and showing on the sender's tile.
+export { ReactionsPanel, RisingReactions, TileReaction, HideReactionsRow, useReactionDisplay, reactionsItem, reactionsOffered, REACTION_SHOWN_MS } from "./components/calls/reactions.tsx";
+export type { CallReaction, CallReactions } from "./components/calls/context.ts";
+// The call recorded and its screenshots taken on the user's own computer (the context's `localCapture`): Record on This
+// Computer and Take Screenshot in the dock's More, their REC beside the site's, the notes, and the recorder itself.
+export { captureItems, LocalCaptureContext, LocalCaptureNotes, LocalCaptureOverlay, LocalCapturePill, useLocalCapture } from "./components/calls/capture.tsx";
+export type { LocalCaptureLayer } from "./components/calls/capture.tsx";
+// The others asked before they are recorded (`tell: 'ask'`): the card of whoever records, the question to the others, and
+// what the controls read of it: who is asked, whether the recording may start, who is not in it, whether the card shows.
+export {
+    askedOf as captureAskedOf, cardShown as captureCardShown, LocalCaptureAsk, LocalCaptureQuestion,
+    leftOut as captureLeftOut, mayRecord as captureMayStart,
+} from "./components/calls/capture-ask.tsx";
+export {
+    CallCompositor, CallRecorder, callHasPicture, callLive, callPiecesOf, callScreenshot, callSoundsOf, canRecordCall, recordedIn, RECORDING_FRAME, SCREENSHOT_FRAME,
+} from "./components/calls/local-capture.ts";
+export type { CallPiece } from "./components/calls/local-capture.ts";
+export type { CallLocalCapture, CaptureQuestion } from "./components/calls/context.ts";
+// The recorder a call's recording on the user's computer shares with a live stream's (components/capture): the file it
+// opens and saves, the pictures and sounds it takes, and the drawing of a person, for a view of an app's own that records
+// as ours do. Its plainer names carry what they are for here.
+export {
+    BLACK as CAPTURE_BLACK, TILE as CAPTURE_TILE, canRecord as canRecordMedia, drawName as drawCaptureName, drawPerson as drawCapturePerson,
+    even as evenSize, evenAt as evenPosition, fileName as captureFileName, MediaRecording, Pictures as CapturePictures,
+    RECORDING_OFF as LOCAL_RECORDING_OFF, rounded as roundedPath, savePng, sizeTo as sizeCanvasTo,
+} from "./components/capture/media-capture.ts";
+export type { Box as CaptureBox, CaptureEnvironment, CaptureSource, CaptureWords, Frame as CaptureFrame, LocalRecordingState, RecordingType } from "./components/capture/media-capture.ts";
 // The camera and the microphone spinning from a press until the call has them (the context's cameraTurningOn and
 // microphoneTurningOn), as the call screen hands its presses on.
 export { useTurningOn } from "./components/calls/turning-on.ts";
+// The call as the app's settings let it be (the context's cameraAllowed and screenShareAllowed): nothing refused turned
+// on, and what is on turned off, as the call screens hand their presses on.
+export { useAllowedMedia } from "./components/calls/allowed-media.ts";
 // What someone in the call sees as it is recorded, for an admin choosing how people are told.
 export { RecordingTellPreview } from "./components/calls/recording-preview.tsx";
 export type { RecordingTellPreviewProps } from "./components/calls/recording-preview.tsx";
 // How big the call is drawn: in its place, filling the window, or the whole screen, and the dock's controls for it.
+// CALL_WINDOW_ATTRIBUTE, what marks the host's element while it fills the window with the call and the chat in it, and
+// CALL_LIFTED_ATTRIBUTE what the page opens over it, which useLiftOver lifts after it into the top layer (liftedStyle,
+// the browser's popover look taken off what it lifts; the live stream's player lifts the same way).
 export {
     CallViewContext, fullScreenItems, useCallExpanded, useWindowedPage, useLiftedCall, liftCall, dropCall,
+    CALL_WINDOW_ATTRIBUTE, CALL_LIFTED_ATTRIBUTE,
 } from "./components/calls/call-view.tsx";
+export { useLiftOver, liftedStyle } from "./inc/lift-over.ts";
 // The device settings over the call, from the dock or the prompt of a join (the context's `devicesOnJoin`): the
 // camera's preview and the microphone's test, each on its own and only for the user, whether everyone sees and hears
 // them, the device in use of each and the list of the others, and the speaker's test sound. How to allow a device the
@@ -146,6 +182,10 @@ export {
     JOIN_ALERTS_KEY,
 } from "./components/calls/host-toasts.tsx";
 export type { HostToast, HostToastPerson } from "./components/calls/host-toasts.tsx";
+// The tiles a moderator sees ringed for a hand that just went up, beside its toast: the layout's state, the context its
+// grid and toasts share, and a tile's question.
+export { FreshHandsContext, useFreshHandsState, useFreshHand, HAND_HIGHLIGHT_MS } from "./components/calls/fresh-hands.ts";
+export type { FreshHands } from "./components/calls/fresh-hands.ts";
 // A moderator's ask that someone turn on their camera or microphone (the context's `turnOnAsks`): the person's menu,
 // the ask over that person's dock with help where the browser blocks the device, and the moderator's toast of the answer.
 export {

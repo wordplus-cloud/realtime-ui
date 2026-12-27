@@ -3,6 +3,10 @@
     "%d הצבעה",
     "%d הצבעות"
   ],
+  "Choose up to %d option": [
+    "בחר עד %d אפשרות",
+    "בחר עד %d אפשרויות"
+  ],
   "Ends in %d day": [
     "מסתיים בעוד %d יום",
     "מסתיים בעוד %d ימים"
@@ -34,9 +38,11 @@
   "Poll form\u0004Everyone sees who voted for each option.": "כולם רואים מי הצביע לכל אפשרות.",
   "Poll form\u0004Hide results until the poll ends": "הסתרת התוצאות עד סוף הסקר",
   "Poll form\u0004Let members add options": "לאפשר לחברים להוסיף אפשרויות",
+  "Poll form\u0004Move option %d": "העברת אפשרות %d",
   "Poll form\u0004Multiple answers": "מספר תשובות",
   "Poll form\u0004No one sees who voted for what. Each vote is still recorded, so each person votes once.": "אף אחד לא רואה מי הצביע למה. כל הצבעה עדיין נרשמת, כך שכל אחד מצביע פעם אחת.",
   "Poll form\u0004Options": "אפשרויות",
+  "Poll form\u0004People have voted in this poll, so only its words can change.": "כבר הצביעו בסקר הזה, ולכן אפשר לשנות רק את הנוסח שלו.",
   "Poll form\u0004Question": "שאלה",
   "Poll form\u0004Quiz mode": "מצב חידון",
   "Poll form\u0004Remove option": "הסרת אפשרות",
@@ -51,6 +57,8 @@
   "Poll form error\u0004Write a question.": "כתוב שאלה.",
   "Poll form error\u0004Write the option, or remove it.": "כתוב את האפשרות או הסר אותה.",
   "Poll form, an empty option\u0004Option %d": "אפשרות %d",
+  "Poll form, how many options one person may choose\u0004Any number": "ללא הגבלה",
+  "Poll form, how many options one person may choose\u0004Choices per person": "מספר בחירות לאדם",
   "Poll form, quiz\u0004Explain the answer (optional)": "הסבר את התשובה (לא חובה)",
   "Poll form, quiz\u0004Explanation": "הסבר",
   "Poll form, quiz\u0004Mark the right answer with the circle beside it. Each person answers once.": "סמן את התשובה הנכונה בעיגול שלידה. כל אחד עונה פעם אחת.",
@@ -60,6 +68,7 @@
   "Poll form, when voting stops\u0004In 1 day": "בעוד יום",
   "Poll form, when voting stops\u0004In 1 hour": "בעוד שעה",
   "Poll form, when voting stops\u0004In 1 week": "בעוד שבוע",
+  "Poll form, when voting stops\u0004In 3 days": "בעוד 3 ימים",
   "Poll form, when voting stops\u0004Never": "אף פעם",
   "Poll kind\u0004Anonymous poll": "סקר אנונימי",
   "Poll kind\u0004Anonymous quiz": "חידון אנונימי",
@@ -72,6 +81,7 @@
   "Poll that has ended, over its results\u0004Poll ended": "הסקר הסתיים",
   "Poll that has ended, over its results\u0004Quiz ended": "החידון הסתיים",
   "Poll with hidden results\u0004Results show when the poll ends.": "התוצאות יוצגו כשהסקר יסתיים.",
+  "Poll with many options, folding them again\u0004Show fewer": "הצג פחות",
   "Poll with multiple answers\u0004Choose one or more": "בחר אחת או יותר",
   "Poll, adding an option\u0004Add": "הוספה",
   "Poll, adding an option\u0004Your option": "האפשרות שלך",
@@ -83,5 +93,13 @@
   "Poll, who voted\u0004Show more": "הצג עוד",
   "Poll, who voted\u0004The votes could not be loaded.": "לא ניתן היה לטעון את ההצבעות.",
   "Poll, who voted\u0004Try again": "נסה שוב",
-  "Poll, who voted\u0004Votes": "הצבעות"
+  "Poll, who voted\u0004Votes": "הצבעות",
+  "Show all %d option": [
+    "הצג אפשרות %d",
+    "הצג את כל %d האפשרויות"
+  ],
+  "Up to %d option": [
+    "עד %d אפשרות",
+    "עד %d אפשרויות"
+  ]
 }

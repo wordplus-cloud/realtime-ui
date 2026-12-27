@@ -206,10 +206,12 @@ export function ReactionPicker( { keys, mine, onPick, renderEmoji = textEmoji, l
 
     useEffect( () => () => { cancelClose(); unblockHover(); }, [] );
 
-    // Unmount once the exit transition has played out.
+    // Unmount once the exit transition has played out. Nothing to wait for while the strip was never mounted: a timer
+    // set at every picker's first render outlived a page (or a test's window) left at once.
     useEffect( () => {
         if ( isOpen ) return;
         setEntered( false );
+        if ( ! mounted ) return;
         const t = window.setTimeout( () => { setMounted( false ); setPos( null ); }, STRIP_CLOSE_MS );
         return () => clearTimeout( t );
     }, [ isOpen ] );

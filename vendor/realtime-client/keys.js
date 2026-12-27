@@ -1,23 +1,4 @@
-/**
- * The keys that open what a site sends through the realtime server (the PHP package's keys(), its
- * class-realtime-keys.php): the server carries every sealed value without being able to read or change it,
- * and the browser opens it here. Every plugin on a page shares one keyring (keyring()), so what one site's
- * plugin seals another's code opens.
- *
- * - **A sealed value** is `{label}:1.{base64url( nonce + ciphertext )}`: XChaCha20-Poly1305 with a 24-byte
- *   nonce and the label as associated data. A value changed on the way doesn't open.
- * - **A key** comes as the site hands it out, `{label}:{64 hex characters}`, named by its label:
- *   `d:{day}` the day's (the users' directory), `u:{id}:{generation}` a user's own, `ch:{channel}:{generation}`
- *   a channel's, or a plugin's own kind (Better Messages uses `c:{thread}:{generation}`).
- * - **Keys come from the site only:** the page's settings, the keys route, a channel's grant, or a key sealed
- *   with one held already. Never from what the realtime server sends: a key it planted would open what the
- *   browser seals next.
- *
- * No DOM and nothing done on import: a page, a SharedWorker and an app each run it, each setting how it asks
- * for a key it misses (setResolver(): the site's route from a page, a tab from a worker).
- */
 import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-/** The page's keyring, shared by every copy of this package on it. */
 export const KEYRING_GLOBAL = 'wordplusRealtimeKeyring';
 const LABEL = '[a-z][a-z0-9]{0,15}:[A-Za-z0-9_\\-=@,.;:]{1,240}';
 const SEALED = new RegExp('^(' + LABEL + '):1\\.([A-Za-z0-9_-]+)$');
@@ -25,14 +6,11 @@ const ENTRY = new RegExp('^(' + LABEL + '):([0-9a-f]{64})$');
 const LABEL_ONLY = new RegExp('^' + LABEL + '$');
 const NONCE = 24;
 const TAG = 16;
-/** A label asked for in vain isn't asked for again for this long. */
 const REFUSED_MS = 60000;
-/** How deep missing() and the walks look into a payload. */
 const DEPTH = 8;
 export function validLabel(label) {
     return typeof label === 'string' && label.length <= 256 && LABEL_ONLY.test(label);
 }
-/** The label of the key that opens a sealed value, or null when it is none. */
 export function labelOf(value) {
     if (typeof value !== 'string' || value.length < 60)
         return null;
@@ -44,21 +22,15 @@ export function isSealed(value) {
 }
 export class Keyring {
     constructor() {
-        /** What a newer copy of the package checks before it uses a keyring an older one made. */
         this.version = 1;
         this.keys = new Map();
         this.listeners = new Set();
         this.resolver = null;
-        /** The connections open on the page (rooms.ts, lend()), the newest last, each with its own way to ask or none. */
         this.holders = [];
         this.inFlight = new Map();
         this.refused = new Map();
         this.batch = null;
     }
-    /**
-     * Keys as the site hands them out, one or a list. Returns those the keyring didn't hold, after telling the
-     * listeners about them.
-     */
     add(entries, source = 'site') {
         const added = [];
         for (const entry of Array.isArray(entries) ? entries : [entries]) {
@@ -77,7 +49,6 @@ export class Keyring {
                     listener(added, source);
                 }
                 catch {
-                    /* one listener must not stop the others */
                 }
             }
         }
@@ -86,7 +57,6 @@ export class Keyring {
     has(label) {
         return this.keys.has(label);
     }
-    /** Every key held, as entries: what a worker is handed when a tab connects to it. */
     entries() {
         return [...this.keys].map(([label, key]) => label + ':' + toHex(key));
     }
@@ -96,10 +66,6 @@ export class Keyring {
             this.listeners.delete(listener);
         };
     }
-    /**
-     * A sealed value opened, or null when no key held opens it. Anything not sealed comes back as it is: a site
-     * that doesn't seal, a REST answer's plain text.
-     */
     open(value) {
         const match = typeof value === 'string' ? SEALED.exec(value) : null;
         if (!match)
@@ -117,7 +83,6 @@ export class Keyring {
             return null;
         }
     }
-    /** A sealed value's JSON, parsed; a value not sealed comes back as it is, and one that doesn't open as undefined. */
     openJson(value) {
         if (!isSealed(value))
             return value;
@@ -131,7 +96,6 @@ export class Keyring {
             return undefined;
         }
     }
-    /** A value sealed with a label's key, or null when the keyring doesn't hold it. */
     seal(value, label) {
         const key = this.keys.get(label);
         if (!key)
@@ -151,10 +115,6 @@ export class Keyring {
     sealJson(data, label) {
         return this.seal(JSON.stringify(data === undefined ? null : data), label);
     }
-    /**
-     * The newest key held of one thing, by its label up to the generation (`c:12:`, `u:5:`, `ch:private-a:`):
-     * what to seal with. Null when none is held.
-     */
     newest(prefix) {
         let best = 0;
         for (const label of this.keys.keys()) {
@@ -166,7 +126,6 @@ export class Keyring {
         }
         return best > 0 ? prefix + best : null;
     }
-    /** Today's day key (UTC), or the newest held when the keyring has none for today. */
     dayLabel(now = Date.now()) {
         const today = 'd:' + Math.floor(now / 86400000);
         if (this.keys.has(today))
@@ -178,7 +137,6 @@ export class Keyring {
         }
         return best >= 0 ? 'd:' + best : null;
     }
-    /** The labels of the sealed values in a payload whose keys the keyring doesn't hold. */
     missing(value) {
         const missing = new Set();
         const visit = (item) => {
@@ -190,20 +148,12 @@ export class Keyring {
         walk(value, 0, visit);
         return [...missing];
     }
-    /** How a context asks for keys it misses: the site's route from a page, a tab from a worker. */
     setResolver(resolver) {
         this.resolver = resolver;
     }
     hasResolver() {
         return this.asker() !== null;
     }
-    /**
-     * A connection holding the keyring while it is open (rooms.ts), with its way to ask the site for keys, its own
-     * credentials with it: the newest open one asks, unless a plugin set its own (setResolver()), which is asked first.
-     * Returns its release. Once the last connection releases and no plugin asks its own way, every key goes, so a user
-     * who signs out of a page that stays open (an app of one page) leaves none of theirs, nor their way to ask, to
-     * whoever signs in next.
-     */
     lend(ask) {
         const holder = { ask };
         this.holders.push(holder);
@@ -216,7 +166,6 @@ export class Keyring {
                 this.clear();
         };
     }
-    /** Who asks for a missing key: the plugin's own way, else the newest open connection's. */
     asker() {
         if (this.resolver)
             return this.resolver;
@@ -226,11 +175,6 @@ export class Keyring {
         }
         return null;
     }
-    /**
-     * Makes sure the keyring holds these keys, asking the resolver once for those it doesn't. Labels asked for in
-     * the same moment go in one request, one already asked for waits for that request, and one asked for in vain
-     * isn't asked for again for a minute. Resolves either way: a value whose key never comes stays sealed.
-     */
     ensure(labels) {
         const now = Date.now();
         const waits = [];
@@ -254,7 +198,6 @@ export class Keyring {
                         await this.asker()?.(asked);
                     }
                     catch {
-                        /* the values stay sealed */
                     }
                     for (const one of asked) {
                         this.inFlight.delete(one);
@@ -270,16 +213,11 @@ export class Keyring {
         }
         return waits.length === 0 ? Promise.resolve() : Promise.all(waits).then(() => undefined);
     }
-    /** Forgets every key: another user signing in, a local database reset. */
     clear() {
         this.keys.clear();
         this.refused.clear();
     }
 }
-/**
- * The page's keyring, one for every plugin and every copy of this package on it: the first copy makes it, and the
- * others take it while it is one they know (its `version`). In a worker, the worker's.
- */
 export function keyring() {
     const scope = globalThis;
     const held = scope[KEYRING_GLOBAL];
@@ -289,7 +227,6 @@ export function keyring() {
     scope[KEYRING_GLOBAL] = made;
     return made;
 }
-/** Calls `visit` with every value in a payload, `DEPTH` levels deep. */
 export function walk(value, depth, visit) {
     if (depth > DEPTH || value === null || typeof value !== 'object')
         return;

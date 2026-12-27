@@ -2,7 +2,7 @@ import React, { createRef } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureUi, setUiUsers, type UiConfirm } from '../src/index.ts';
-import { CallScreen, HAND_SOUND_KEY, JOIN_ALERTS_KEY, type CallParticipant } from '../src/calls.ts';
+import { CallScreen, HAND_HIGHLIGHT_MS, HAND_SOUND_KEY, JOIN_ALERTS_KEY, type CallParticipant } from '../src/calls.ts';
 import { HAND_AGAIN_MS, HAND_TOAST_MS, JOIN_TOAST_MS, REJOIN_MS } from '../src/components/calls/host-toasts.tsx';
 import { fakeCall, participant } from './fake-call.ts';
 
@@ -49,7 +49,7 @@ const screen = ( over: Parameters<typeof fakeCall>[ 0 ] ) => {
     return { call, ...rendered, redraw: ( more: Parameters<typeof fakeCall>[ 0 ] ) => rendered.rerender( draw( more ) ) };
 };
 
-const toasts = ( container: HTMLElement ) => Array.from( container.querySelectorAll( '.wplus-call-host-toast' ) ).map( ( el ) => el.textContent );
+const toasts = ( container: HTMLElement ) => Array.from( container.querySelectorAll( '.wplus-call-host-toast-text' ) ).map( ( el ) => el.textContent );
 
 describe( 'a moderator\'s toasts', () => {
     const ann = ( extra: Partial<CallParticipant> = {} ): [ string, Partial<CallParticipant> ] => [ 'user_34', { name: 'Ann', ...extra } ];
@@ -143,10 +143,101 @@ describe( 'a moderator\'s toasts', () => {
         expect( toasts( container ) ).toEqual( [ 'Ann joined' ] );
     } );
 
+    it( 'lowers the hand from its toast, which goes with the hand', async () => {
+        vi.useFakeTimers();
+        const { call, container, redraw } = screen( { participants: people( ann() ) } );
+        redraw( { participants: people( ann( { handRaised: true } ) ) } );
+
+        // The toast stands over the top tile's own hand chip: its button is the moderator's way to the hand meanwhile.
+        const lower = container.querySelector( '.wplus-call-host-toast[data-kind="hand"] .wplus-call-host-toast-action' )!;
+        expect( lower.textContent ).toBe( 'Lower Hand' );
+        expect( lower.getAttribute( 'role' ) ).toBe( 'button' );
+        await act( async () => { fireEvent.click( lower ); } );
+        expect( call.calls ).toContain( 'lowerHand "user_34"' );
+
+        redraw( { participants: people( ann() ) } );
+        expect( toasts( container ), 'the toast of a lowered hand stayed' ).toEqual( [] );
+    } );
+
+    it( 'has no Lower Hand on a toast of who joined', () => {
+        window.localStorage.setItem( JOIN_ALERTS_KEY, '1' );
+        const { container, redraw } = screen( { participants: people( cara ) } );
+        redraw( { participants: people( cara, ann() ) } );
+        expect( toasts( container ) ).toEqual( [ 'Ann joined' ] );
+        expect( container.querySelector( '.wplus-call-host-toast-action' ) ).toBeNull();
+    } );
+
     it( 'tells a member nothing', () => {
         const { container, redraw } = screen( { adminMode: false, participants: people() } );
-        redraw( { adminMode: false, participants: people( [ 'user_34', { name: 'Ann', handRaised: true } ] ) } );
+        redraw( { adminMode: false, participants: people( ann( { handRaised: true } ) ) } );
         expect( container.querySelector( '.wplus-call-host-toasts' ) ).toBeNull();
+    } );
+} );
+
+describe( 'a raised hand on its tile', () => {
+    const ann = ( extra: Partial<CallParticipant> = {} ): [ string, Partial<CallParticipant> ] => [ 'user_34', { name: 'Ann', ...extra } ];
+
+    // The grid lays its tiles out once it has a size: a call 900 wide and 700 high, its dock 60 (layout-choice.test.tsx).
+    beforeEach( () => {
+        vi.useFakeTimers();
+        vi.spyOn( Element.prototype, 'getBoundingClientRect' ).mockImplementation( function( this: Element ){
+            const height = this.classList?.contains( 'wplus-group-call-controls-v2' ) ? 60 : 700;
+            return { width: 900, height, top: 0, left: 0, right: 900, bottom: height, x: 0, y: 0, toJSON(){} } as DOMRect;
+        } );
+    } );
+    afterEach( () => { vi.restoreAllMocks(); } );
+
+    const drawn = ( over: Parameters<typeof fakeCall>[ 0 ] ) => {
+        const shown = screen( over );
+        act( () => { vi.advanceTimersByTime( 1000 ); } );
+        return { ...shown, redraw: ( more: Parameters<typeof fakeCall>[ 0 ] ) => {
+            shown.redraw( more );
+            act( () => { vi.advanceTimersByTime( 100 ); } );
+        } };
+    };
+
+    it( 'rings the tile of a hand that just went up for the toast\'s seconds, and not one up before the moderator came', () => {
+        const ringed = ( container: HTMLElement ) => Array.from( container.querySelectorAll( '.wplus-hand-fresh' ) )
+            .map( ( tile ) => tile.closest( '[data-key]' )!.getAttribute( 'data-key' ) );
+        const { container, redraw } = drawn( { participants: people( ann(), [ 'user_43', { name: 'Cara', handRaised: true } ] ) } );
+        expect( container.querySelector( '[data-key="user_43"] .wplus-hand-raised' ), 'no tiles drawn' ).not.toBeNull();
+        expect( ringed( container ), 'a hand already up when the moderator came in was ringed' ).toEqual( [] );
+
+        redraw( { participants: people( ann( { handRaised: true } ), [ 'user_43', { name: 'Cara', handRaised: true } ] ) } );
+        expect( ringed( container ) ).toEqual( [ 'user_34' ] );
+
+        act( () => { vi.advanceTimersByTime( HAND_HIGHLIGHT_MS - 200 ); } );
+        expect( ringed( container ) ).toEqual( [ 'user_34' ] );
+        act( () => { vi.advanceTimersByTime( 200 ); } );
+        expect( ringed( container ), 'the ring outlasted its seconds' ).toEqual( [] );
+        expect( container.querySelector( '[data-key="user_34"] .wplus-hand-raised' ), 'the hand itself went with the ring' ).not.toBeNull();
+
+        // Lowered within its seconds, the ring goes with it.
+        redraw( { participants: people( ann(), [ 'user_43', { name: 'Cara', handRaised: true } ] ) } );
+        act( () => { vi.advanceTimersByTime( HAND_AGAIN_MS ); } );
+        redraw( { participants: people( ann( { handRaised: true } ), [ 'user_43', { name: 'Cara', handRaised: true } ] ) } );
+        expect( ringed( container ) ).toEqual( [ 'user_34' ] );
+        redraw( { participants: people( ann(), [ 'user_43', { name: 'Cara', handRaised: true } ] ) } );
+        expect( ringed( container ), 'a lowered hand kept its ring' ).toEqual( [] );
+    } );
+
+    it( 'puts the hand in one row with Viewer, and lowers it from the chip by the keyboard too', async () => {
+        const { call, container } = drawn( { participants: people( ann( { handRaised: true, canPublish: false } ) ) } );
+        const marks = container.querySelector( '[data-key="user_34"] .wplus-tile-marks' )!;
+        expect( Array.from( marks.children ).map( ( mark ) => mark.className ) ).toEqual( [ 'wplus-viewer-badge', 'wplus-hand-raised-status' ] );
+
+        const chip = marks.querySelector( '.wplus-hand-raised' )!;
+        expect( chip.getAttribute( 'role' ) ).toBe( 'button' );
+        expect( chip.getAttribute( 'aria-label' ) ).toBe( 'Lower Hand' );
+        await act( async () => { fireEvent.keyDown( chip, { key: 'Enter' } ); } );
+        expect( call.calls ).toContain( 'lowerHand "user_34"' );
+    } );
+
+    it( 'rings no tile for a member, and gives them no Lower Hand', () => {
+        const { container, redraw } = drawn( { adminMode: false, participants: people( ann() ) } );
+        redraw( { adminMode: false, participants: people( ann( { handRaised: true } ) ) } );
+        expect( container.querySelector( '.wplus-hand-fresh' ) ).toBeNull();
+        expect( container.querySelector( '[data-key="user_34"] .wplus-hand-raised' )!.getAttribute( 'role' ) ).toBeNull();
     } );
 } );
 

@@ -15,8 +15,9 @@
  *   plugin and every tab of the browser rides one socket, each tab under a name of its own (`tab`).
  * - **Tokens, signed by the app's server:** every room needs one, which its auth route signs with the room's options
  *   (presence, count, history, which events browsers may send). Rooms joined in the same moment are asked for in one
- *   request, and the token is kept and renewed before it runs out. A public grant (`grants`) names patterns and no user,
- *   and may come in the page itself.
+ *   request, and the token is kept and renewed before it runs out. A room left keeps its token until it runs out, so
+ *   joining it again (a page that comes back to it) asks nobody; a join the server refused forgets it. A public grant
+ *   (`grants`) names patterns and no user, and may come in the page itself.
  * - **Moves:** a token isn't bound to a socket, so a move's new socket joins every room again with the tokens held
  *   (`ready`), before it takes over, and nobody's browser asks the app's server.
  * - **Nothing lost on a reconnect:** a room that keeps history is joined again from the last event the tab had, and
@@ -28,15 +29,17 @@
  * - **The app's users:** `users( ids )` reads the directory every plugin on a site shares, names, avatars and profile
  *   links sealed with the day's key, which this socket may read once the app vouched for its user (`identify`).
  * - **On another website** (`embedded`, for a chat outside WordPress): a page whose origin the site lists in
- *   WordPlus Cloud, which the realtime server takes by its Origin alone. Its connection is in the page and through the
- *   realtime server's own name alone (embedded.ts), its requests go to the site's absolute routes without cookies
+ *   WordPlus Cloud, which the realtime server takes by its Origin alone. Its connection is in the page and moves to a
+ *   node as the site's own pages do, unless the website's CSP blocks the nodes (embedded.ts), its requests go to the site's absolute routes without cookies
  *   (site.ts), and a refusal of the page itself (`wrong_origin`, also met after the realtime server let it go) is
  *   final: `unavailable` says so once, and the plugin goes on over its own REST routes.
  */
+import { Activity } from './activity.js';
 import { type AttachOptions, Channel, type Listener, type PendingSocket } from './channel.js';
 import { RealtimeError, type RealtimeErrorCode, type RealtimeErrorEvent } from './errors.js';
 import { Keyring } from './keys.js';
 import { type RealtimeOptions } from './registry.js';
+import { type SiteRoute } from './site.js';
 import type { VisitorSource } from './visitor.js';
 export { RealtimeError, type RealtimeErrorCode, type RealtimeErrorEvent };
 export declare const ROOMS_NAMESPACE = "/channels";
@@ -77,6 +80,8 @@ export interface Identity {
 export interface KeysOptions {
     endpoint?: string;
     headers?: Record<string, string>;
+    /** Where a fresh REST nonce is had (site.ts). */
+    nonce?: string;
     entries?: string[];
     identity?: Identity;
 }
@@ -99,11 +104,8 @@ export interface EventMeta {
 export interface RoomsOptions extends RealtimeOptions {
     /** The site's or app's key, which its rooms belong to. */
     site: string;
-    /** The app's route that signs rooms, and the headers it needs, such as WordPress's REST nonce. */
-    auth?: {
-        endpoint: string;
-        headers?: Record<string, string>;
-    };
+    /** The app's route that signs rooms, and the headers it needs, such as WordPress's REST nonce (and where a fresh one is had). */
+    auth?: SiteRoute;
     /** Or a function that signs them, in the route's place. */
     authorize?: (rooms: string[]) => Promise<Grant>;
     /** Public grants the page carries (the server package's `config()['grants']`). */
@@ -124,9 +126,9 @@ export interface RoomsOptions extends RealtimeOptions {
     /**
      * The page is on another website than the site's own, one whose origin the site lists in WordPlus Cloud (Live
      * Support's chat on a website outside WordPress):
-     * - the connection is in the page, never the site's SharedWorker, which another origin cannot start, and through
-     *   the realtime server's own name alone, never a node directly, so the website's CSP needs `wss://ws.wordplus.cloud`
-     *   and nothing more (embedded.ts);
+     * - the connection is in the page, never the site's SharedWorker, which another origin cannot start, and goes to a
+     *   node directly as the site's own pages do, so a website with a CSP names `wss://ws.wordplus.cloud` and the nodes,
+     *   `wss://*.wordplus.cloud`; a CSP that blocks the nodes keeps it on the realtime server's own name (embedded.ts);
      * - the auth, keys and calls routes are asked at their absolute address alone, the site's REST base, without
      *   cookies, carrying the visitor (`visitor`), and a relative one is never asked (site.ts);
      * - the realtime server refusing the page (EMBEDDED_FINAL: `wrong_origin`, also when the page connects again after
@@ -169,6 +171,12 @@ export declare class Rooms {
     readonly site: string;
     /** Who is online across the app, for a page whose user the app vouched for. */
     readonly online: Online;
+    /**
+     * Whether the page is used, for the user to show as Away once none of their pages and apps is: off until a product
+     * gives it a time, `rt.activity.set( { after: 10 * 60000 } )`. Every page of the site with these rooms needs it on:
+     * one that says nothing keeps its user online.
+     */
+    readonly activity: Activity;
     private readonly socket;
     private readonly held;
     private readonly tokens;
@@ -205,6 +213,11 @@ export declare class Rooms {
     private retries;
     private upSince;
     constructor(options: RoomsOptions);
+    /**
+     * Another plugin's grants and keys for the page's rooms (page() with its own settings, after the first): its rooms
+     * then join on its grant, without asking the site.
+     */
+    carry(more: Pick<RoomsOptions, 'grants' | 'keys'>): void;
     get connected(): boolean;
     /**
      * On another website (`embedded`): why the realtime server will not take this page (EMBEDDED_FINAL), once it said
@@ -258,7 +271,7 @@ export declare class Rooms {
     join<Events extends RoomEvents = RoomEvents, Info = unknown>(name: string): Room<Events, Info>;
     /** A room this tab joined, or undefined. */
     room<Events extends RoomEvents = RoomEvents, Info = unknown>(name: string): Room<Events, Info> | undefined;
-    /** Leaves a room: the browser's other tabs keep theirs. */
+    /** Leaves a room: the browser's other tabs keep theirs. Its token stays until it runs out, for a join again. */
     leave(name: string): void;
     /** Leaves every room: the browser's other tabs keep the socket, the last one closes it. */
     close(): void;
@@ -406,6 +419,8 @@ export declare class Room<Events extends RoomEvents = RoomEvents, Info = unknown
     readonly members: Map<string, Info>;
     /** How many are in the room, for a room that counts (presence, or its rule's `count`); null for one that doesn't. */
     count: number | null;
+    /** Who is in the other room this room's rule gives a view of (`view` in the rule), by id alone. */
+    readonly view: RoomView;
     /** Resolves once the room is joined; an emit before then waits for it. */
     ready: Promise<void>;
     /** @internal The last kept event this tab had, which a reconnect joins again from. */
@@ -488,8 +503,38 @@ export declare class Room<Events extends RoomEvents = RoomEvents, Info = unknown
     private pendingReady;
 }
 /**
+ * Who is in another room, as a room's rule lets its holder see it (`view` in the rule on the app's server, `v` in the
+ * token): their ids, and nothing else of that room. `room` is null while the room isn't joined, and after it joined
+ * when the rule gives no view or the server is one before views: ask the app's server then. `change` gets the ids
+ * each time they change, `{ ids, id?, here? }`: the whole list at a join, or one id that came (`here`) or went.
+ */
+export declare class RoomView {
+    /** The room seen, or null. */
+    room: string | null;
+    readonly ids: Set<string>;
+    private readonly listeners;
+    private waiting;
+    on(event: 'change', fn: (change: {
+        ids: string[];
+        id?: string;
+        here?: boolean;
+    }) => void): this;
+    off(event?: 'change', fn?: (change: {
+        ids: string[];
+        id?: string;
+        here?: boolean;
+    }) => void): this;
+    /** @internal The join's answer: the ids now, then what came meanwhile; none ends the view. */
+    reset(view: unknown): void;
+    /** @internal The socket dropped: what comes until the next join's answer waits for it. */
+    pause(): void;
+    /** @internal A member of a room some held room sees came or went. */
+    heard(of: string, id: string, here: boolean): void;
+}
+/**
  * Who is online across the app, for a page whose user the app vouched for: the users it
- * watches, each with `change` ({ id, online, at? }: offline since `at`), and how many are online, with `count`.
+ * watches, each with `change` ({ id, online, away?, at? }: offline since `at`, and `away: true` for one online with
+ * nobody using their pages, `Rooms.activity`), and how many are online, with `count`.
  */
 export declare class Online {
     private readonly owner;
@@ -504,17 +549,20 @@ export declare class Online {
     watch(ids: Array<number | string>): this;
     unwatch(ids: Array<number | string>): this;
     has(id: number | string): boolean;
+    /** Whether a watched user is online with nobody using their pages. `has` is true for them too. */
+    isAway(id: number | string): boolean;
     /** When a watched user was last seen, ms; null while online or never seen. */
     lastSeen(id: number | string): number | null;
-    /** `change` ({ id, online, at? }) for the users watched, `count` (n) once listened to. */
+    /** `change` ({ id, online, away?, at? }) for the users watched, `count` (n) once listened to. */
     on(event: 'change' | 'count', fn: Listener): this;
     off(event?: 'change' | 'count', fn?: Listener): this;
-    /** A page of who is online: their ids, and the cursor of the next page ('0' after the last). */
+    /** A page of who is online: their ids, which of them are away, and the cursor of the next page ('0' after the last). */
     list(page?: {
         cursor?: string;
         limit?: number;
     }): Promise<{
         ids: string[];
+        away: string[];
         next: string;
     }>;
     /** @internal Watched again on a new socket, or a move's before it takes over. */
@@ -524,6 +572,7 @@ export declare class Online {
     /** @internal */
     counted(n: number): void;
     private send;
+    /** A user's state as the server gives it, whole each time: no `away` with it ends one before. */
     private set;
 }
 /** A pattern of a public grant, as the realtime server and the server packages match it. */

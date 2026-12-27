@@ -1,5 +1,4 @@
 import { num, pairOf, transportOf } from "./playback.js";
-// Of the same size, the layer the RTC client names larger first: full, half, quarter.
 const RIDS = ['f', 'h', 'q'];
 const limitOf = (reason) => reason === 'bandwidth' || reason === 'cpu' || reason === 'other' ? reason : null;
 const codecOf = (stats, id) => {
@@ -19,7 +18,7 @@ export class SendingReader {
     async read(room) {
         const at = this.now();
         const video = [];
-        let audio = null;
+        const sounds = [];
         let transport = null;
         const seen = new Set();
         for (const publication of room.localParticipant.trackPublications.values()) {
@@ -43,22 +42,19 @@ export class SendingReader {
                 video.push(this.picture(publication, track, stats, outbound, at, seen));
             }
             else if (publication.kind === 'audio') {
-                audio = this.sound(local, stats, outbound[0], at, seen);
+                sounds.push(this.sound(local, stats, outbound[0], at, seen));
             }
         }
-        // What no longer goes out isn't kept.
         for (const key of this.before.keys())
             if (!seen.has(key))
                 this.before.delete(key);
-        if (video.length === 0 && !audio)
+        if (video.length === 0 && sounds.length === 0)
             return null;
-        // The screen first: while it is shared, it is what the stream shows.
         video.sort((a, b) => (a.source === 'screen' ? 0 : 1) - (b.source === 'screen' ? 0 : 1));
-        return { at, video, audio, transport };
+        sounds.sort((a, b) => (a.source === 'microphone' ? 0 : 1) - (b.source === 'microphone' ? 0 : 1));
+        return { at, video, audio: sounds[0] ?? null, sounds, transport };
     }
     picture(publication, track, stats, outbound, at, seen) {
-        // The layers the media server keeps on, by their name, where the browser's statistics don't say, and how much
-        // smaller than what is captured each is.
         const encodings = (track.sender?.getParameters?.().encodings) ?? [];
         const on = new Map(encodings.filter((e) => e.rid).map((e) => [e.rid, e.active !== false]));
         const scale = new Map(encodings.filter((e) => e.rid && num(e.scaleResolutionDownBy) >= 1).map((e) => [e.rid, num(e.scaleResolutionDownBy)]));
@@ -70,7 +66,6 @@ export class SendingReader {
             const remote = typeof out.remoteId === 'string' ? stats.get(out.remoteId) : undefined;
             const { kbps, resentKbps } = this.rates(track.sid + ':' + (rid ?? out.ssrc), out, at, seen);
             const target = num(out.targetBitrate);
-            // A layer turned off says no size of its own: the size it goes out at once on, by its scale.
             const down = rid !== null ? scale.get(rid) : undefined;
             const scaled = num(out.frameHeight) === 0 && captured && down ? { width: Math.round(captured.width / down), height: Math.round(captured.height / down) } : null;
             return {
@@ -92,7 +87,6 @@ export class SendingReader {
                 firs: num(out.firCount)
             };
         }).sort((a, b) => b.height - a.height || RIDS.indexOf(a.rid ?? '') - RIDS.indexOf(b.rid ?? ''));
-        // The time held back is the encoder's, the same on every layer.
         const durations = (outbound.find((o) => o.qualityLimitationDurations)?.qualityLimitationDurations ?? {});
         return {
             source: String(publication.source) === 'screen_share' ? 'screen' : 'camera',
@@ -107,8 +101,16 @@ export class SendingReader {
         const remote = typeof out.remoteId === 'string' ? stats.get(out.remoteId) : undefined;
         const source = typeof out.mediaSourceId === 'string' ? stats.get(out.mediaSourceId) : [...stats.values()].find((s) => s.type === 'media-source');
         const level = Number(source?.audioLevel);
+        const parameters = (publication.track?.sender)?.getParameters?.();
+        const first = parameters?.codecs?.[0]?.mimeType;
+        const cap = Number(parameters?.encodings?.[0]?.maxBitrate);
+        const stereo = publication.trackInfo?.stereo;
         return {
+            source: String(publication.source).startsWith('screen') ? 'screen' : 'microphone',
             codec: codecOf(stats, out.codecId),
+            red: typeof first === 'string' ? first.toLowerCase() === 'audio/red' : null,
+            maxKbps: Number.isFinite(cap) && cap > 0 ? Math.round(cap / 1000) : null,
+            stereo: typeof stereo === 'boolean' ? stereo : null,
             kbps: this.rates((publication.trackSid ?? 'audio') + ':' + out.ssrc, out, at, seen).kbps,
             lossPct: percentOf(remote?.fractionLost),
             jitterMs: Math.round(num(remote?.jitter) * 1000),
@@ -117,7 +119,6 @@ export class SendingReader {
             muted: publication.isMuted === true
         };
     }
-    // Bits a second since the last read, all of them and those sent again.
     rates(key, out, at, seen) {
         seen.add(key);
         const now = { at, bytes: num(out.bytesSent), resent: num(out.retransmittedBytesSent) };

@@ -6,6 +6,7 @@ import { MutedHintScope } from "./muted-hint.tsx";
 import { PiecesProvider, type Pieces } from "../../pieces.tsx";
 import { CallKeysContext, useCallKeys } from "./call-keys.tsx";
 import { useTurningOn } from "./turning-on.ts";
+import { useAllowedMedia } from "./allowed-media.ts";
 
 /**
  * A call between two on the screen, as CallScreen draws one (`layout` 'private'): the camera and the microphone spinning
@@ -23,7 +24,8 @@ export default function PrivateCallScreen( { call: given, components, shortcuts 
     components?: Pieces,
     shortcuts?: boolean,
 } ) {
-    const call = useTurningOn( given );
+    // What the app's settings refuse (no camera, no screen sharing) kept off, then the presses that turn things on.
+    const call = useTurningOn( useAllowedMedia( given ) );
     // The call filling the browser window (call-view.tsx): from Expand until Collapse, Escape or the call's end.
     const [ windowed, setWindowed ] = useState( false );
     useWindowedPage( windowed, () => setWindowed( false ) );

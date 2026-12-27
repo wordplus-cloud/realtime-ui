@@ -32,9 +32,10 @@
  * connect is the manager's (`error`), heard once, whatever namespaces it
  * carries; a namespace's refusal is no node's failure.
  *
- * Without direct connections (`direct: false`, a page on another website:
- * rooms()' `embedded`), the connection only ever goes through the realtime
- * server's own name, so that website's CSP names that one address: no node is
+ * Without direct connections (`direct: false`, for a page whose CSP may name
+ * the realtime server alone; rooms()' `embedded` takes them since 1.0.88,
+ * embedded.ts), the connection only ever goes through the realtime
+ * server's own name: no node is
  * kept or read, a `direct` offer is never taken, and a drain moves the whole
  * connection make before break to the realtime server, whose load balancer
  * sends it to a node that stays.

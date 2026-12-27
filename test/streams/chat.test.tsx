@@ -92,6 +92,28 @@ describe( 'the chat', () => {
         expect( document.querySelector( '.wplus-live-stream-chat__left' )?.textContent ).toBe( '5' );
     } );
 
+    it( 'has no emoji picker beside the field on a touch screen or a phone, whose keyboard has its own, as Better Messages', () => {
+        const { asClient } = fakeClient();
+        const { container, unmount } = render( <EasyStreamApp client={ asClient } phone /> );
+        expect( screen.queryByLabelText( 'Emoji' ) ).toBeNull();
+        expect( container.querySelector( '.wplus-live-stream-chat__field' )?.classList.contains( 'wplus-live-stream-chat__field--bare' ) ).toBe( true );
+        unmount();
+
+        vi.stubGlobal( 'matchMedia', ( query : string ) => ( { matches: query === '(hover: none) and (pointer: coarse)', media: query, addEventListener(){}, removeEventListener(){} } ) );
+        try {
+            const tablet = render( <EasyStreamApp client={ fakeClient().asClient } /> );
+            expect( screen.queryByLabelText( 'Emoji' ) ).toBeNull();
+            tablet.unmount();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        // A mouse's: the picker, and the field room for it.
+        const desk = render( <EasyStreamApp client={ fakeClient().asClient } /> );
+        expect( screen.getByLabelText( 'Emoji' ) ).toBeTruthy();
+        expect( desk.container.querySelector( '.wplus-live-stream-chat__field--bare' ) ).toBeNull();
+    } );
+
     it( 'holds the Send button through slow mode\'s wait, for all but moderators', async () => {
         vi.useFakeTimers( { now: 1_000_000 } );
         const { client, asClient } = fakeClient( { ...live, slow: 10 } );

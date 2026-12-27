@@ -131,6 +131,36 @@ An app that keeps its own conversation and draws it with the chat's parts, as Be
 files and their viewer, and what they stand on, with no call screen, no language table and the chat's glyphs alone. They
 are the root entry's own, so a page with both meets one host.
 
+## Forms
+
+`@wordplus/realtime-ui/forms` draws a form from its definition, for what an app asks before a chat or on a page of its own:
+
+```tsx
+import '@wordplus/realtime-ui/chat.css';
+import '@wordplus/realtime-ui/forms.css';
+import { FormView } from '@wordplus/realtime-ui/forms';
+
+const form = {
+    key: 'repair',
+    fields: [
+        { id: 'name', kind: 'name', label: 'Your name', required: true },
+        { id: 'email', kind: 'email', label: 'Email', required: true },
+        { id: 'broken', kind: 'one', label: 'What is broken?', options: [ { value: 'screen', label: 'The screen' }, { value: 'case', label: 'The case' } ] },
+        { id: 'details', kind: 'paragraph', label: 'Details', show: { all: [ { field: 'broken', test: 'is', value: 'case' } ] } },
+    ],
+};
+
+<FormView form={ form } onSubmit={ ( answers ) => send( answers ) } />
+```
+
+It pages the form, shows and hides fields by their conditions, checks each page and keeps the answers in the browser until
+they are sent. `onSubmit` may answer `{ errors }`, by the field's id, to keep the form open with them. The rules under it are
+plain functions of the same entry: `checkDefinition( form )` says what is wrong with a definition, and
+`checkAnswers( form, answers )` what is wrong with its answers, so your server checks a form as the page did.
+
+`@wordplus/realtime-ui/files` has the files' rules with no React: `fileKindOf()`, `fileBadgeOf()`, `bytesLabel()`,
+`shownUrl()` and `routeUploader()`, for a page that takes files up in markup of its own.
+
 ## The look
 
 Every class name starts with `wplus-` and every design token with `--wplus-`. Set the tokens on the page to make the
@@ -178,6 +208,7 @@ configureUi( {
     showError: ( error ) => …,                // how your app shows an error
     confirm: ( question ) => …,               // asks before End for Everyone, in your dialog: true goes ahead
     Avatar, Name,                             // a user's picture and name, as your app draws them
+    Emoji,                                    // one emoji of a call's reactions, 1em square; the device's by default
     effectsUrl: () => '/realtime/effects/',   // where you serve dist/effects; '' (the default) offers no backgrounds
     noiseUrl: () => '/realtime/noise/',       // where you serve dist/noise; '' (the default) offers no AI Noise Removal
 } );

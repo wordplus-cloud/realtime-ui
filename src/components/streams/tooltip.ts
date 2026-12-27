@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {sharedTooltips} from "./shared.ts";
+import {sharedTooltips} from "../../inc/shared-page.ts";
 import {WINDOW_ATTRIBUTE} from "./player.tsx";
 
 // Tooltips in place of the browser's (`title`), which shows late, plainly, and never in full screen: any element with

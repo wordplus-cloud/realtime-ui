@@ -26,16 +26,20 @@ const ALL = Object.assign( {}, ...Object.values( SETS ) ) as Record<string, stri
 beforeEach( () => configureUi( { translate: ( text: string ) => text } ) );
 afterEach( cleanup );
 
-it( 'holds the registry\'s 125 glyphs in three sets, each glyph in one', () => {
+it( 'holds the registry\'s 129 glyphs in three sets, each glyph in one', () => {
+    // 127 since the box of files of a form (FilesField) drew upload, in the chat's set, AI Noise Removal drew
+    // noiseRemoval, in the calls' set, and a poll's form drew grip, the handle an option moves by, in the chat's set.
+    // 129 since a call could be recorded on the user's computer and photographed: recordLocal and screenshot, in the
+    // calls' set.
     const names = Object.values( SETS ).flatMap( ( set ) => Object.keys( set ) );
-    expect( names.length ).toBe( 125 );
-    expect( new Set( names ).size ).toBe( 125 );
+    expect( names.length ).toBe( 129 );
+    expect( new Set( names ).size ).toBe( 129 );
 } );
 
 it( 'has the chat\'s parts draw every glyph of theirs from the chat\'s set', () => {
     // Every name of a glyph that the chat's sources write, the registry's: in the chat's set.
     const sources = [ 'components/chat/message-parts.tsx', 'components/chat/composer-row.tsx', 'components/chat/reactions.tsx',
-        'components/presence/presence.tsx', 'components/presence/online-list.tsx', 'sdk/chat-files.tsx', 'sdk/chat.tsx', 'primitives/icon-button.tsx' ];
+        'components/presence/presence.tsx', 'components/presence/online-list.tsx', 'sdk/chat-files.tsx', 'sdk/chat.tsx', 'primitives/icon-button.tsx', 'components/chat/form-fields.tsx' ];
     const outside: string[] = [];
     for ( const file of sources ) {
         const text = readFileSync( join( root, 'src', file ), 'utf8' );
@@ -83,5 +87,5 @@ it( 'leaves the call screens\' glyphs and Better Messages\' own out of a bundle 
     expect( inside( parts, CHAT_ICONS ) ).toBe( Object.keys( CHAT_ICONS ).length );
     expect( inside( parts, CALL_ICONS ) ).toBe( 0 );
     expect( inside( parts, MESSENGER_ICONS ) ).toBe( 0 );
-    expect( inside( whole, ALL ) ).toBe( 125 );
+    expect( inside( whole, ALL ) ).toBe( 129 );
 } );

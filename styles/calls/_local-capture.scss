@@ -1,0 +1,306 @@
+// A call recorded and its screenshots taken on the user's own computer (components/calls/capture.tsx): the REC of a
+// recording on a computer beside the site's REC, the notes over the call, and a call between two's own place for both
+// at the top of its picture, where it has no bar.
+
+// ─── The marks ────────────────────────────────────────────────────────────
+// The user's own: the site's REC pill (_recording.scss) with the computer's glyph, its time and Stop. The others': REC
+// and the name of whoever records, cut where it is long.
+
+.wplus-call-wrap .wplus-call-capture-region {
+    gap: 6px;
+}
+
+.wplus-call-wrap .wplus-call-rec-pill--local > svg {
+    flex: none;
+}
+
+.wplus-call-wrap .wplus-call-rec-name {
+    min-width: 0;
+    max-width: 160px;
+    overflow: hidden;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-overflow: ellipsis;
+}
+
+@container (max-width: 599px) {
+    .wplus-call-wrap .wplus-call-rec-name {
+        max-width: 90px;
+    }
+
+    // _recording.scss drops the word REC on a narrow bar, where the site's pill keeps its dot and its time. The others'
+    // pill has a name and no time, so without REC it no longer says that anyone records: it keeps the word, and the
+    // name is cut instead (Better Messages 3.3.5's review, 2026-12-14: a call between two read "● Alex Novak").
+    .wplus-call-wrap .wplus-call-rec-pill--others .wplus-call-rec-label {
+        display: inline;
+    }
+}
+
+// ─── The notes ────────────────────────────────────────────────────────────
+// At the top of the stage, in its middle, over the tiles and under the menus: one line each, a few seconds.
+
+.wplus-call-wrap .wplus-call-capture-notes {
+    position: absolute;
+    inset-inline: 0;
+    top: 12px;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.wplus-call-wrap .wplus-call-capture-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(560px, 100%);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 12px;
+    &:not(#\9) { border-radius: var(--wplus-radius-pill); }
+    @include wplus-call-glass(0.72);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.35;
+    pointer-events: auto;
+    animation: wplus-call-popover-up 0.18s ease-out;
+
+    > svg { flex: none; }
+
+    > span:not(.wplus-call-capture-note-close) {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    &[data-tone="error"] {
+        background: rgba(var(--wplus-color-recording), 0.92);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+.wplus-call-wrap .wplus-call-capture-note-close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-inline-end: -6px;
+    &:not(#\9) { border-radius: 50%; }
+    cursor: pointer;
+    opacity: 0.8;
+
+    &:hover,
+    &:focus-visible { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+}
+
+// ─── A call between two ───────────────────────────────────────────────────
+// No bar: the marks at the top start corner of the picture, the notes under them.
+
+.wplus-call-wrap .wplus-call-capture-top {
+    position: absolute;
+    top: 12px;
+    inset-inline-start: 12px;
+    z-index: 11;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    pointer-events: none;
+
+    > .wplus-call-capture-region { pointer-events: auto; }
+
+    .wplus-call-capture-notes {
+        position: static;
+        align-items: flex-start;
+        padding: 0;
+    }
+}
+
+// ─── The others asked first ───────────────────────────────────────────────
+// The card of whoever records (capture-ask.tsx), above the notes until the recording starts: solid, as the join prompt,
+// over the call without a scrim, which goes on under it. A long list of people scrolls inside it.
+
+.wplus-call-wrap .wplus-call-capture-ask {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 12px;
+    box-sizing: border-box;
+    width: min(400px, 100%);
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    &:not(#\9) { border-radius: 14px; }
+    background: rgb(22, 24, 30);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+    color: rgba(255, 255, 255, 0.94);
+    text-align: start;
+    pointer-events: auto;
+    animation: wplus-call-popover-up 0.18s ease-out;
+
+    // Focused as it opens for the keyboard's sake, and no control: no ring.
+    &:focus { outline: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: start;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    &:not(#\9) { border-radius: 50%; }
+    background: rgba(var(--wplus-color-recording), 0.18);
+    color: rgba(var(--wplus-color-recording), 1);
+    line-height: 0;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #fff;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-said,
+.wplus-call-wrap .wplus-call-capture-ask-late {
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.72);
+    overflow-wrap: anywhere;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-people,
+.wplus-call-wrap .wplus-call-capture-ask-late,
+.wplus-call-wrap .wplus-call-capture-ask-actions {
+    grid-column: 1 / -1;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-people {
+    display: flex;
+    flex-direction: column;
+    max-height: 156px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    @include wplus-call-scrollbar;
+    list-style: none;
+
+    > li {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        padding: 5px 4px;
+        font-size: 13px;
+        line-height: 1.4;
+        list-style: none;
+    }
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    &:not(#\9) { border-radius: 50%; }
+    line-height: 0;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-people > li[data-answer="none"] .wplus-call-capture-ask-mark {
+    border: 2px dotted rgba(255, 255, 255, 0.4);
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-people > li[data-answer="yes"] .wplus-call-capture-ask-mark {
+    background: rgba(62, 207, 111, 0.22);
+    color: rgb(98, 224, 142);
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-people > li[data-answer="no"] .wplus-call-capture-ask-mark {
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-answer {
+    flex: none;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.wplus-call-wrap .wplus-call-capture-ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+// A call between two: the card as wide as the corner it stands in.
+.wplus-call-wrap .wplus-call-capture-top .wplus-call-capture-ask {
+    width: min(360px, 100%);
+}
+
+// The others' REC pressed takes another answer to their question, where they asked. Left out of the recording: its dot
+// is a ring.
+.wplus-call-wrap .wplus-call-rec-pill--others[role="button"] {
+    cursor: pointer;
+}
+
+.wplus-call-wrap .wplus-call-rec-pill--others[data-mine="no"] .wplus-call-rec-dot {
+    box-sizing: border-box;
+    border: 2px solid currentColor;
+    background: transparent;
+}
+
+// The question's way out, before its two answers: at the far side of them.
+.wplus-call-wrap .wplus-call-dialog-third {
+    margin-inline-end: auto;
+}
+
+@media (pointer: coarse) {
+    @container (max-width: 599px) {
+        .wplus-call-wrap .wplus-call-capture-ask .wplus-call-dialog-button {
+            flex: 1;
+        }
+
+        // Three to a phone's row hold no language's words: the way out under the two answers, across the sheet.
+        .wplus-call-wrap .wplus-call-dialog-third {
+            flex: 1 0 100%;
+            order: 3;
+            margin-inline-end: 0;
+        }
+    }
+}

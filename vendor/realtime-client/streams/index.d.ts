@@ -11,6 +11,7 @@ export type { CameraCodec, ConnectionHealth, DeviceChoice, Devices, EasyStreamOp
 export { TEST_CHANNEL, TEST_REGISTRY, TestFeed, openerTest, type TestMedia } from './test.js';
 export { pageMedia, type Media } from './media.js';
 export { choosableLayers, chosenLayer } from './playback.js';
-export type { AudioIn, AudioOut, LayerOut, LayerQuality, MediaServer, PictureLayer, PlaybackEvent, PlaybackEventKind, PlaybackSession, PlaybackStats, SendingStats, SendLimit, TransportIn, TransportOut, VideoIn, VideoOut } from './playback-types.js';
+export { cleanDelay } from './viewer-delay.js';
+export type { AudioIn, AudioOut, ChunksIn, LayerOut, LayerQuality, MediaServer, PictureIn, PictureLayer, PlaybackEvent, PlaybackEventKind, PlaybackSession, PlaybackStats, SendingStats, SendLimit, SoundIn, TransportIn, TransportOut, VideoIn, VideoOut } from './playback-types.js';
 export { avatarIn, expiresAt, issuerOf } from './grant.js';
 export * from './protocol.js';

@@ -1,16 +1,7 @@
-import { CHOSEN_MAX_SIDE } from "./protocol.js";
+import { chosenMaxSide } from "./protocol.js";
+import { ROOM_VIDEO_MS } from "./viewer-delay.js";
 import { selectedPair } from "../calls/pair.js";
-// A picture that shows no new frame this long while it should is stalled: a camera sends 30 a second.
 const STALL_MS = 1000;
-// A picture too much for this viewer's connection, and only theirs: no new frame for TOO_SLOW_MS while the media server
-// holds it back for them (it does so for a download that cannot carry it, nobody else's), or while all of these hold
-// over that time: at least TOO_SLOW_LOSS of what was sent of it lost (of TOO_SLOW_PACKETS or more), at least
-// TOO_SLOW_SOUND of the sound made up, the media server rating this viewer's connection poor or lost, and not rating its
-// sender's so. A connection that carries less than the picture's smallest layer loses most of it, and its sound with it:
-// on 780 kbit/s down, a layer of 2,250 kbit/s showed 2 frames in 40 s, 63-77% of it lost, and 20-45% of the sound was
-// made up, rated weak from its 8th second. A picture only waiting for its sender's next key frame loses nothing. One whose
-// sender's upload loses it comes with the same gaps to every viewer, and its sender is rated poor, within the media
-// server's look every few seconds, which TOO_SLOW_MS waits out. Sound played whole gives no reason to take the picture.
 const TOO_SLOW_MS = 5000;
 const TOO_SLOW_LOSS = 0.2;
 const TOO_SLOW_PACKETS = 30;
@@ -18,17 +9,44 @@ const TOO_SLOW_SOUND = 0.05;
 const SAMPLE_MS = 1000;
 const FIRST_FRAME_SAMPLE_MS = 250;
 const EVENTS_KEPT = 30;
-// A picture's freezes count for the hold on arrivals only while it moves, at MOVING_FPS or more on average over the last
-// MOVING_SPAN_MS (a shared screen at MOVING_SCREEN_FPS: it shows a new frame only when something on it changes, and its
-// still moments would pass for freezes), and once it has played in sight and not held back for ACTIVE_MS: a picture
-// coming back into sight, or the page coming back to the front, reports the gap it was away as a freeze.
 const MOVING_SPAN_MS = 10000;
 const MOVING_FPS = 5;
 const MOVING_SCREEN_FPS = 20;
 const ACTIVE_MS = 5000;
+const SIZE_CHANGE_MS = 1500;
+const CHUNK_RATE_MS = 3000;
 export const num = (v) => Number(v) || 0;
 const QUALITIES = ['low', 'medium', 'high'];
-// The layers a picture's sender sends, the best first, each size once.
+export function codecName(codec) {
+    if (!codec)
+        return null;
+    if (/^(avc1|avc3)/.test(codec))
+        return 'H264';
+    if (/^vp09/.test(codec))
+        return 'VP9';
+    if (/^vp8/.test(codec))
+        return 'VP8';
+    if (/^av01/.test(codec))
+        return 'AV1';
+    return codec;
+}
+export function chunkLayers(sizes) {
+    const named = Math.min(sizes.length, QUALITIES.length);
+    const out = [];
+    for (let k = 0; k < named; k++) {
+        const size = sizes[sizes.length - named + k];
+        out.push({ quality: QUALITIES[named - 1 - k], width: size.width, height: size.height });
+    }
+    return out;
+}
+export function chunkLayerAt(size, sizes) {
+    return size - (sizes.length - Math.min(sizes.length, QUALITIES.length));
+}
+export function chunkChoice(choice, sizes) {
+    const layers = chunkLayers(sizes);
+    const at = layers.findIndex((l) => l.quality === chosenLayer(choice, layers));
+    return sizes.length - layers.length + Math.max(0, at);
+}
 export function layersOf(publication) {
     const layers = publication?.trackInfo?.layers ?? [];
     const out = [];
@@ -36,18 +54,16 @@ export function layersOf(publication) {
         const quality = QUALITIES[num(layer.quality)];
         if (!quality || out.some((l) => l.quality === quality))
             continue;
-        out.push({ quality, width: num(layer.width), height: num(layer.height) });
+        const kbps = Math.round(num(layer.bitrate) / 1000);
+        out.push({ quality, width: num(layer.width), height: num(layer.height), ...(kbps > 0 ? { kbps } : {}) });
     }
     return out.sort((a, b) => QUALITIES.indexOf(b.quality) - QUALITIES.indexOf(a.quality));
 }
-// The layers a viewer may choose of those sent, the best first: none above CHOSEN_MAX_SIDE (the protocol's), so Full
-// HD comes only on auto, to a player that needs it (a big window, full screen), never by a choice that holds it there
-// whatever the player's size. A layer whose size the sender doesn't say (an encoder over WHIP) stays.
 export function choosableLayers(layers) {
-    return layers.filter((l) => l.height === 0 || Math.min(l.width, l.height) <= CHOSEN_MAX_SIDE);
+    const side = (l) => Math.min(l.width, l.height);
+    const most = chosenMaxSide(layers.map(side));
+    return layers.filter((l) => l.height === 0 || side(l) <= most);
 }
-// The layer that goes to a viewer who chose `choice`: that one, or where it is above CHOSEN_MAX_SIDE the largest
-// below it. Where every layer is above it, the one chosen.
 export function chosenLayer(choice, layers) {
     const asked = layers.find((l) => l.quality === choice);
     const allowed = choosableLayers(layers);
@@ -55,13 +71,14 @@ export function chosenLayer(choice, layers) {
         return choice;
     return allowed[0]?.quality ?? choice;
 }
-// The layer a picture this tall is, of those its sender sends: the nearest by height.
 function layerAt(height, layers) {
     const sized = layers.filter((l) => l.height > 0);
     if (height <= 0 || sized.length === 0)
         return null;
     return sized.reduce((best, l) => Math.abs(l.height - height) < Math.abs(best.height - height) ? l : best).quality;
 }
+const screenFirst = (videos) => videos.sort((a, b) => Number(b.source === 'screen') - Number(a.source === 'screen'));
+const screenLast = (sounds) => sounds.sort((a, b) => Number(a.source === 'screen') - Number(b.source === 'screen'));
 export class PlaybackMonitor {
     constructor(onStalled, now = Date.now) {
         this.onStalled = onStalled;
@@ -76,21 +93,21 @@ export class PlaybackMonitor {
         this.motion = new WeakMap();
         this.video = null;
         this.audio = null;
+        this.videos = [];
+        this.sounds = [];
         this.transport = null;
-        // The first join of the session, which startup is counted from; when the room was last joined, for time watched.
+        this.chunkSource = null;
+        this.chunkBefore = [];
+        this.chunkFrozen = { freezes: 0, frozenMs: 0 };
+        this.chunks = null;
         this.joiningAt = null;
         this.joinedAt = null;
-        // The main picture's frames decoded as last looked at, its last new frame, and since when it shows none, while it
-        // should.
+        this.initialHold = 0;
         this.lastFrames = -1;
         this.progressAt = null;
         this.stalledSince = null;
-        // The main picture showing nothing new while it should, since when, what of it arrived and was lost meanwhile, the
-        // sound's samples made up and played meanwhile, and whether it was said too much for the connection (onTooSlow).
         this.slow = null;
-        // Told once a picture shows nothing new while it should, too much for the connection (TOO_SLOW_MS).
         this.onTooSlow = null;
-        // Told each look, and each thing that happens.
         this.onLook = null;
         this.onNote = null;
     }
@@ -107,25 +124,53 @@ export class PlaybackMonitor {
             this.session.rejoins++;
         this.onNote?.(event);
     }
-    // Joining a room: the first since the session began starts the clock of how long the picture takes.
     joining() {
         if (this.joiningAt === null && this.session.startupMs === null)
             this.joiningAt = this.now();
         this.note('joining');
     }
-    // The room joined at `url`: measured until end().
-    begin(room, url) {
+    begin(room, url, holdMs = 0) {
         this.end();
         this.room = room;
         const info = room.engine?.latestJoinResponse?.serverInfo;
         const text = (v) => typeof v === 'string' && v !== '' ? v : null;
         this.server = { url, node: text(info?.nodeId), region: text(info?.region), version: text(info?.version) };
         this.joinedAt = this.now();
+        this.initialHold = Math.min(ROOM_VIDEO_MS, holdMs);
         this.progressAt = null;
         this.lastFrames = -1;
         this.slow = null;
+        this.chunks = null;
         this.note('joined', url);
         this.schedule();
+    }
+    beginChunks(look) {
+        this.end();
+        this.chunkSource = look;
+        this.chunkBefore = [];
+        this.chunkFrozen = { freezes: 0, frozenMs: 0 };
+        this.video = null;
+        this.audio = null;
+        this.videos = [];
+        this.sounds = [];
+        const origin = look().origin;
+        this.server = { url: 'https://' + origin, node: origin, region: null, version: null };
+        this.transport = { protocol: 'https', relayed: false, relayProtocol: null, rttMs: null };
+        this.chunks = { origin, behindMs: null, aheadMs: 0 };
+        this.joinedAt = this.now();
+        this.note('joined', 'chunks ' + origin);
+        this.schedule();
+    }
+    stalled(stalled) {
+        if (!stalled) {
+            this.resume();
+            return;
+        }
+        if (this.stalledSince !== null)
+            return;
+        this.stalledSince = this.now();
+        this.note('stalled');
+        this.onStalled(true);
     }
     end() {
         if (this.timer)
@@ -135,6 +180,7 @@ export class PlaybackMonitor {
             this.session.watchedMs += this.now() - this.joinedAt;
         this.joinedAt = null;
         this.room = null;
+        this.chunkSource = null;
         this.resume();
         this.progressAt = null;
         this.slow = null;
@@ -147,10 +193,62 @@ export class PlaybackMonitor {
             server: this.server,
             video: this.video,
             audio: this.audio,
+            videos: this.videos,
+            sounds: this.sounds,
             transport: this.transport,
+            chunks: this.chunks,
             session: { ...this.session, watchedMs: this.session.watchedMs + watching, stalledMs: this.session.stalledMs + stalling },
             events: [...this.events]
         };
+    }
+    sampleChunks(look) {
+        const at = this.now();
+        const v = look.video, a = look.audio;
+        const tracks = new Map([['video', { bytes: v?.bytes ?? 0, frames: v?.frames ?? 0 }], ['audio', { bytes: a?.bytes ?? 0, frames: 0 }]]);
+        for (const t of look.videos ?? [])
+            tracks.set(t.track, { bytes: t.bytes, frames: t.frames });
+        for (const t of look.sounds ?? [])
+            tracks.set(t.track, { bytes: t.bytes, frames: 0 });
+        this.chunkBefore.push({ at, tracks });
+        while (this.chunkBefore.length > 2 && at - this.chunkBefore[1].at >= CHUNK_RATE_MS)
+            this.chunkBefore.shift();
+        const rates = (track, bytes, frames = 0) => {
+            const first = this.chunkBefore.find((b) => b.tracks.has(track));
+            const then = first?.tracks.get(track), seconds = first ? (at - first.at) / 1000 : 0;
+            const each = (now, was, unit) => seconds > 0 ? Math.max(0, Math.round((now - was) / seconds / unit)) : 0;
+            return { kbps: each(bytes * 8, (then?.bytes ?? 0) * 8, 1000), fps: each(frames, then?.frames ?? 0, 1) };
+        };
+        const aheadMs = Math.round(look.ahead * 1000);
+        const picture = (p, track) => {
+            const layers = chunkLayers(p.sizes), { kbps, fps } = rates(track, p.bytes, p.frames);
+            return {
+                codec: codecName(p.codec), width: p.width, height: p.height, fps, kbps,
+                layer: layers[chunkLayerAt(p.size, p.sizes)]?.quality ?? null, layers,
+                lossPct: 0, jitterMs: 0, bufferMs: aheadMs,
+                dropped: p.dropped, freezes: p.freezes, frozenMs: p.frozenMs, nacks: 0, plis: 0, decoder: null, hardware: null
+            };
+        };
+        const sound = (s, track) => ({ codec: codecName(s.codec), kbps: rates(track, s.bytes).kbps, lossPct: 0, jitterMs: 0, bufferMs: aheadMs, concealedPct: 0 });
+        this.video = v ? picture(v, 'video') : null;
+        this.audio = a ? sound(a, 'audio') : null;
+        this.videos = screenFirst((look.videos ?? []).map((p) => ({ ...picture(p, p.track), from: p.from, source: p.screen ? 'screen' : 'camera' })));
+        this.sounds = screenLast((look.sounds ?? []).map((s) => ({ ...sound(s, s.track), from: s.from, source: s.screen ? 'screen' : 'microphone' })));
+        this.server = { url: 'https://' + look.origin, node: look.origin, region: null, version: null };
+        if (this.transport)
+            this.transport = { ...this.transport, rttMs: look.rttMs };
+        this.chunks = { origin: look.origin, behindMs: look.behind === null ? null : Math.round(look.behind * 1000), aheadMs };
+        const shows = v ? v.frames > 0 : look.playing;
+        if (shows && this.session.startupMs === null && this.joiningAt !== null) {
+            this.session.startupMs = at - this.joiningAt;
+            this.joiningAt = null;
+            this.note('first-frame', String(this.session.startupMs));
+        }
+        const froze = v ? { freezes: Math.max(0, v.freezes - this.chunkFrozen.freezes), frozenMs: Math.max(0, v.frozenMs - this.chunkFrozen.frozenMs) } : { freezes: 0, frozenMs: 0 };
+        this.chunkFrozen = v ? { freezes: v.freezes, frozenMs: v.frozenMs } : { freezes: 0, frozenMs: 0 };
+        this.onLook?.({
+            at, chunks: true, watching: look.playing, freezes: froze.freezes, frozenMs: froze.frozenMs, sizeFreezes: 0, sizeFrozenMs: 0, lost: 0, got: 0, nacks: 0,
+            height: v?.height ?? 0, sound: { samples: 0, madeUp: 0, stretched: 0 }
+        });
     }
     schedule() {
         if (this.timer)
@@ -158,6 +256,16 @@ export class PlaybackMonitor {
         const delay = this.session.startupMs === null && this.joiningAt !== null ? FIRST_FRAME_SAMPLE_MS : SAMPLE_MS;
         this.timer = setTimeout(() => {
             this.timer = null;
+            const source = this.chunkSource;
+            if (source) {
+                try {
+                    this.sampleChunks(source());
+                }
+                catch { }
+                if (this.chunkSource === source)
+                    this.schedule();
+                return;
+            }
             const room = this.room;
             if (!room || this.sampling)
                 return;
@@ -169,17 +277,18 @@ export class PlaybackMonitor {
             });
         }, delay);
     }
-    // One look at what arrives: the picture with the most pixels coming is the main one.
     async sample(room) {
         const at = this.now();
         let main = null;
         let sound = null;
+        const videos = [], sounds = [];
         let transport = null;
         const local = room.localParticipant;
         const around = { concealed: 0, samples: 0, mine: String(local?.connectionQuality ?? '') };
         const sight = globalThis.document?.visibilityState !== 'hidden';
-        const look = { watching: false, freezes: 0, frozenMs: 0, lost: 0, got: 0, nacks: 0 };
-        for (const participant of room.remoteParticipants.values()) {
+        const look = { watching: false, freezes: 0, frozenMs: 0, sizeFreezes: 0, sizeFrozenMs: 0, lost: 0, got: 0, nacks: 0 };
+        const heard = { samples: 0, madeUp: 0, stretched: 0 };
+        for (const [from, participant] of room.remoteParticipants) {
             const sender = String(participant.connectionQuality ?? '');
             for (const publication of participant.trackPublications.values()) {
                 const remote = publication;
@@ -223,28 +332,43 @@ export class PlaybackMonitor {
                         decoder: typeof inbound.decoderImplementation === 'string' ? inbound.decoderImplementation : null,
                         hardware: typeof inbound.powerEfficientDecoder === 'boolean' ? inbound.powerEfficientDecoder : null
                     };
-                    // A picture should be coming while its sender sends it and the RTC client hasn't paused it for
-                    // being out of sight. Not a shared screen: one where nothing moves may send no frame at all.
+                    if (!publication.isMuted)
+                        videos.push({ ...video, from, source: String(publication.source) === 'screen_share' ? 'screen' : 'camera' });
                     const should = !publication.isMuted && remote.isEnabled !== false && String(publication.source) !== 'screen_share';
                     const paused = track.streamState === 'paused';
                     if (!main || width * height > main.video.width * main.video.height)
                         main = { video, frames: now.frames, should, lost, got, paused, sender };
                     look.nacks += Math.max(0, delta('nacks'));
                     const active = sight && !publication.isMuted && remote.isEnabled !== false && !paused;
-                    if (this.moving(track, at, now.frames, active, String(publication.source) === 'screen_share')) {
+                    const counts = this.moving(track, at, now.frames, active, String(publication.source) === 'screen_share');
+                    const resized = this.resized(track, at, height);
+                    if (counts) {
                         look.watching = true;
-                        look.freezes += Math.max(0, delta('freezes'));
-                        look.frozenMs += Math.max(0, Math.round(delta('frozen') * 1000));
+                        const freezes = Math.max(0, delta('freezes')), frozenMs = Math.max(0, Math.round(delta('frozen') * 1000));
+                        if (resized) {
+                            look.sizeFreezes += freezes;
+                            look.sizeFrozenMs += frozenMs;
+                        }
+                        else {
+                            look.freezes += freezes;
+                            look.frozenMs += frozenMs;
+                        }
                     }
                 }
                 else if (publication.kind === 'audio') {
                     const samples = delta('samples');
                     around.concealed += delta('concealed');
                     around.samples += samples;
+                    const stretched = Math.max(0, delta('stretched'));
+                    heard.samples += Math.max(0, samples);
+                    heard.madeUp += Math.max(0, delta('concealed') - delta('silent'));
+                    heard.stretched += stretched;
                     sound = {
                         codec: codecName, kbps, lossPct, jitterMs: Math.round(num(inbound.jitter) * 1000), bufferMs,
-                        concealedPct: samples > 0 ? Math.round(delta('concealed') / samples * 1000) / 10 : 0
+                        concealedPct: samples > 0 ? Math.round(delta('concealed') / samples * 1000) / 10 : 0,
+                        stretchedPct: samples > 0 ? Math.round(stretched / samples * 1000) / 10 : 0
                     };
+                    sounds.push({ ...sound, from, source: String(publication.source) === 'screen_share_audio' ? 'screen' : 'microphone' });
                 }
             }
         }
@@ -252,14 +376,25 @@ export class PlaybackMonitor {
             return;
         this.video = main?.video ?? null;
         this.audio = sound;
+        this.videos = screenFirst(videos);
+        this.sounds = screenLast(sounds);
         this.transport = transport;
         this.follow(main, at, around);
-        this.onLook?.({ at, ...look, height: main?.video.height ?? 0 });
+        this.onLook?.({ at, ...look, height: main?.video.height ?? 0, sound: heard });
     }
-    // Whether a picture's freezes count now (MOVING_FPS, ACTIVE_MS): it plays in sight and not held back, has for
-    // ACTIVE_MS, and moved enough over the last MOVING_SPAN_MS. Keeps its frames decoded for the next look.
+    resized(track, at, height) {
+        const motion = this.motion.get(track);
+        if (!motion)
+            return false;
+        if (height > 0) {
+            if (motion.height > 0 && height !== motion.height)
+                motion.resizedAt = at;
+            motion.height = height;
+        }
+        return motion.resizedAt !== null && at - motion.resizedAt < SIZE_CHANGE_MS;
+    }
     moving(track, at, frames, active, screen) {
-        const motion = this.motion.get(track) ?? { frames: [], activeSince: null };
+        const motion = this.motion.get(track) ?? { frames: [], activeSince: null, height: 0, resizedAt: null };
         this.motion.set(track, motion);
         motion.activeSince = active ? motion.activeSince ?? at : null;
         motion.frames.push({ at, frames });
@@ -272,8 +407,6 @@ export class PlaybackMonitor {
             return false;
         return (frames - first.frames) / (at - first.at) * 1000 >= (screen ? MOVING_SCREEN_FPS : MOVING_FPS);
     }
-    // The first frame, and the main picture stalling and coming back. Without a picture nothing stalls; before its first
-    // frame it is starting.
     follow(main, at, around = { concealed: 0, samples: 0, mine: '' }) {
         if (!main) {
             this.progressAt = null;
@@ -284,6 +417,11 @@ export class PlaybackMonitor {
         this.followSlow(main, at, around);
         if (main.frames === 0)
             return;
+        if (this.lastFrames < 0 && main.should && main.frames <= 2 && this.initialHold >= STALL_MS) {
+            this.progressAt ?? (this.progressAt = at);
+            if (at - this.progressAt < this.initialHold)
+                return;
+        }
         if (this.session.startupMs === null && this.joiningAt !== null) {
             this.session.startupMs = at - this.joiningAt;
             this.joiningAt = null;
@@ -304,8 +442,6 @@ export class PlaybackMonitor {
             this.onStalled(true);
         }
     }
-    // Whether the main picture is too much for this viewer's connection (TOO_SLOW_MS), before its first frame too: a key
-    // frame that never gets through shows none. Said once until it shows something new again or should no longer come.
     followSlow(main, at, around) {
         const sight = globalThis.document?.visibilityState !== 'hidden';
         const moving = main.frames > 0 && main.frames !== this.lastFrames;
@@ -351,6 +487,8 @@ export class PlaybackMonitor {
             bufferDelay: num(inbound.jitterBufferDelay),
             emitted: num(inbound.jitterBufferEmittedCount),
             concealed: num(inbound.concealedSamples),
+            silent: num(inbound.silentConcealedSamples),
+            stretched: num(inbound.insertedSamplesForDeceleration) + num(inbound.removedSamplesForAcceleration),
             samples: num(inbound.totalSamplesReceived),
             freezes: num(inbound.freezeCount),
             frozen: num(inbound.totalFreezesDuration),
@@ -358,11 +496,9 @@ export class PlaybackMonitor {
         };
     }
 }
-// The candidate pair in use, of a report's, not any pair once nominated (calls/pair.ts).
 export function pairOf(stats) {
     return selectedPair(stats);
 }
-// The candidate pair in use: its round trip, and how the local side reaches the server.
 export function transportOf(stats) {
     const pair = pairOf(stats);
     if (!pair)

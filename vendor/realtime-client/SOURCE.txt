@@ -1,1 +1,1 @@
-@wordplus/realtime-client 1.0.87 c634aaa
+@wordplus/realtime-client 1.0.196 89790f4

@@ -29,9 +29,6 @@ export class RemoteMediaTrack {
         if (!this.attachedElements.includes(element)) {
             this.attachedElements.push(element);
         }
-        // The layouts attach and never detach: the boxes a video is shown in
-        // are watched from here, so the other side can be told what size to
-        // send (a screen share to the pixel, the camera by rung).
         if (this.kind === 'video' && this.onViewChange) {
             if (!this.viewTracker) {
                 this.viewTracker = new ElementViewTracker(this.onViewChange, this.source === 'screen_share');
@@ -52,10 +49,6 @@ export class RemoteMediaTrack {
             });
         }
     }
-    // How big this track is shown, as a height in device pixels (a VIEW_STEPS
-    // rung for the camera, the shown size rounded up to a small step for a
-    // screen share); 0 when no attached element shows it. Elements the
-    // layout has thrown away are dropped on the way.
     wantedHeight() {
         if (!this.viewTracker)
             return 0;

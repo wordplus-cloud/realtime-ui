@@ -1,0 +1,44 @@
+// SystemRow's variant "line": one quiet line,
+// the words and their icon in the meta's colour, no pill, no italic, so five
+// events in a row (took, a call started, ended) weigh less than one message.
+// Two in a row sit close. A part of its own, after chat/messages, so an app
+// that never draws it (the visitor panel) never carries it.
+
+.wplus-system-row[data-variant="line"] {
+    padding: 3px 0;
+
+    + .wplus-system-row[data-variant="line"] {
+        padding-top: 0;
+    }
+
+    .wplus-system-row__pill {
+        gap: 6px;
+        padding: 0;
+        background: transparent;
+        border: 0;
+        &:not(#\9) { border-radius: 0; }
+        color: rgba(var(--wplus-color-text-tertiary), 1);
+        font-weight: 400;
+
+        > svg {
+            opacity: 0.8;
+        }
+    }
+
+    .wplus-system-row__pill[data-tone="danger"] {
+        color: rgba(var(--wplus-color-danger), 1);
+    }
+
+    .wplus-system-row__text {
+        font-style: normal;
+
+        b, strong {
+            font-weight: 600;
+            color: rgba(var(--wplus-color-text-secondary), 1);
+        }
+
+        a {
+            color: rgba(var(--wplus-color-accent), 1);
+        }
+    }
+}

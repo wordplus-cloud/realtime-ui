@@ -3,6 +3,10 @@
     "%d stem",
     "%d stemmen"
   ],
+  "Choose up to %d option": [
+    "Kies maximaal %d optie",
+    "Kies maximaal %d opties"
+  ],
   "Ends in %d day": [
     "Eindigt over %d dag",
     "Eindigt over %d dagen"
@@ -34,9 +38,11 @@
   "Poll form\u0004Everyone sees who voted for each option.": "Iedereen ziet wie op welke optie heeft gestemd.",
   "Poll form\u0004Hide results until the poll ends": "Resultaten verbergen tot het einde",
   "Poll form\u0004Let members add options": "Leden mogen opties toevoegen",
+  "Poll form\u0004Move option %d": "Optie %d verplaatsen",
   "Poll form\u0004Multiple answers": "Meerdere antwoorden",
   "Poll form\u0004No one sees who voted for what. Each vote is still recorded, so each person votes once.": "Niemand ziet wie waarop heeft gestemd. Elke stem wordt wel bewaard, zodat iedereen één keer stemt.",
   "Poll form\u0004Options": "Opties",
+  "Poll form\u0004People have voted in this poll, so only its words can change.": "Er is al gestemd in deze peiling, dus alleen de tekst kan nog worden gewijzigd.",
   "Poll form\u0004Question": "Vraag",
   "Poll form\u0004Quiz mode": "Quizmodus",
   "Poll form\u0004Remove option": "Optie verwijderen",
@@ -51,6 +57,8 @@
   "Poll form error\u0004Write a question.": "Schrijf een vraag.",
   "Poll form error\u0004Write the option, or remove it.": "Vul de optie in of verwijder hem.",
   "Poll form, an empty option\u0004Option %d": "Optie %d",
+  "Poll form, how many options one person may choose\u0004Any number": "Onbeperkt",
+  "Poll form, how many options one person may choose\u0004Choices per person": "Keuzes per persoon",
   "Poll form, quiz\u0004Explain the answer (optional)": "Leg het antwoord uit (optioneel)",
   "Poll form, quiz\u0004Explanation": "Uitleg",
   "Poll form, quiz\u0004Mark the right answer with the circle beside it. Each person answers once.": "Markeer het juiste antwoord met het rondje ernaast. Iedereen antwoordt één keer.",
@@ -60,6 +68,7 @@
   "Poll form, when voting stops\u0004In 1 day": "Over 1 dag",
   "Poll form, when voting stops\u0004In 1 hour": "Over 1 uur",
   "Poll form, when voting stops\u0004In 1 week": "Over 1 week",
+  "Poll form, when voting stops\u0004In 3 days": "Over 3 dagen",
   "Poll form, when voting stops\u0004Never": "Nooit",
   "Poll kind\u0004Anonymous poll": "Anonieme peiling",
   "Poll kind\u0004Anonymous quiz": "Anonieme quiz",
@@ -72,6 +81,7 @@
   "Poll that has ended, over its results\u0004Poll ended": "Peiling afgelopen",
   "Poll that has ended, over its results\u0004Quiz ended": "Quiz afgelopen",
   "Poll with hidden results\u0004Results show when the poll ends.": "De resultaten verschijnen zodra de peiling afloopt.",
+  "Poll with many options, folding them again\u0004Show fewer": "Minder tonen",
   "Poll with multiple answers\u0004Choose one or more": "Kies er één of meer",
   "Poll, adding an option\u0004Add": "Toevoegen",
   "Poll, adding an option\u0004Your option": "Jouw optie",
@@ -83,5 +93,13 @@
   "Poll, who voted\u0004Show more": "Meer tonen",
   "Poll, who voted\u0004The votes could not be loaded.": "De stemmen konden niet worden geladen.",
   "Poll, who voted\u0004Try again": "Opnieuw proberen",
-  "Poll, who voted\u0004Votes": "Stemmen"
+  "Poll, who voted\u0004Votes": "Stemmen",
+  "Show all %d option": [
+    "%d optie tonen",
+    "Alle %d opties tonen"
+  ],
+  "Up to %d option": [
+    "Maximaal %d optie",
+    "Maximaal %d opties"
+  ]
 }

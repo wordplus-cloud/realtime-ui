@@ -254,6 +254,46 @@
     &:focus-visible { outline: 2px solid var(--wplus-poll-pick); outline-offset: 1px; }
 }
 
+// A poll that limits a member's picks, the limit reached: the options without a tick step back until one comes off.
+.wplus-poll__option[data-full="1"] {
+    opacity: 0.55;
+
+    &.wplus-btn { cursor: default; }
+    &.wplus-btn:hover { background: none; }
+}
+
+// A folded poll: the options from further down after a short dotted gap, and Show all in the add row's quiet style.
+.wplus-poll__gap {
+    align-self: flex-start;
+    inline-size: 28px;
+    block-size: 0;
+    margin-inline-start: 2px;
+    border-top: 2px dotted rgba(var(--wplus-color-text-tertiary), 0.6);
+    border-top: 2px dotted color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.wplus-poll__fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    margin: -2px -6px 0;
+    padding: 5px 6px;
+    &:not(#\9) { border-radius: var(--wplus-radius-sm); }
+    color: var(--wplus-poll-pick);
+    font-size: var(--wplus-font-size-sm);
+    font-weight: var(--wplus-font-weight-medium);
+    cursor: pointer;
+
+    > svg { transition: transform 0.15s ease; }
+    &[aria-expanded="true"] > svg { transform: rotate(180deg); }
+
+    &:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+    &:focus-visible { outline: 2px solid var(--wplus-poll-pick); outline-offset: 1px; }
+
+    @media (prefers-reduced-motion: reduce) { > svg { transition: none; } }
+}
+
 .wplus-poll__adding {
     display: flex;
     flex-wrap: wrap;
@@ -321,12 +361,16 @@
     font-variant-numeric: tabular-nums;
 }
 
+// The row reaches 8px past the card's edge, so a text button's words line up with the edge. A filled button has no
+// air to give there: at the row's end (Vote for anyone but the poll's creator) it keeps inside the card.
 .wplus-poll__actions {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 2px;
     margin-inline-start: auto;
     margin-inline-end: -8px;
+
+    > .wplus-poll__action[data-primary="1"]:last-child { margin-inline-end: 8px; }
 }
 
 // A text button: the poll's acts, the form's, the voters list's.
@@ -371,7 +415,11 @@
     .wplus-poll__option { column-gap: 8px; }
     .wplus-poll__share { min-width: 0; font-size: var(--wplus-font-size-xs); }
     .wplus-poll__faces { display: none; }
-    .wplus-poll__actions { margin-inline-start: -8px; }
+    .wplus-poll__actions {
+        margin-inline-start: -8px;
+
+        > .wplus-poll__action[data-primary="1"]:first-child { margin-inline-start: 8px; }
+    }
 }
 
 // A poll that ended, where its conversation says so (PollEndedCard): the poll's card in a frame of its own, as a
@@ -521,6 +569,31 @@
     gap: 0 6px;
 
     > .wplus-poll-form__error { flex-basis: 100%; }
+
+    &[data-dragging="1"] .wplus-poll-form__input {
+        border-color: rgba(var(--wplus-color-accent), 1);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+    }
+}
+
+// The option's grip: dragged, or moved with the arrow keys. The empty field at the end has its space, unseen.
+.wplus-poll-form__grip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 32px;
+    margin-inline-start: -4px;
+    &:not(#\9) { border-radius: var(--wplus-radius-xs); }
+    color: rgba(var(--wplus-color-icon), 1);
+    cursor: grab;
+    touch-action: none;
+
+    &:hover { color: rgba(var(--wplus-color-text-primary), 1); }
+    &:focus-visible { outline: 2px solid rgba(var(--wplus-color-accent), 0.7); }
+    &[data-idle="1"] { visibility: hidden; }
+    .wplus-poll-form__option[data-dragging="1"] > & { cursor: grabbing; color: rgba(var(--wplus-color-accent), 1); }
 }
 
 .wplus-poll-form__answer {
@@ -541,6 +614,9 @@
     }
 
     &:focus-visible { outline: 2px solid rgba(var(--wplus-color-accent), 0.7); outline-offset: 1px; }
+
+    // Only the words change: the right answer shows where it is, and stays.
+    &[aria-disabled="true"] { cursor: default; }
 }
 
 .wplus-poll-form__remove {
@@ -630,6 +706,25 @@
 
     // Under a switch, in line with its words: the track and its gap.
     .wplus-poll-form__switch ~ & { padding-inline-start: 44px; }
+}
+
+// How many options one person chooses, under Multiple answers and in line with its words.
+.wplus-poll-form__picks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding-inline-start: 44px;
+
+    .wplus-poll-form & .wplus-poll-form__select:not(#\9) { min-width: 10em; }
+}
+
+// Why only the words change, above the question.
+.wplus-poll-form__wording {
+    margin-bottom: var(--wplus-space-xs);
+    padding: 8px 10px;
+    &:not(#\9) { border-radius: var(--wplus-radius-sm); }
+    background: rgba(var(--wplus-color-bg-hover), 1);
 }
 
 .wplus-poll-form__actions {
